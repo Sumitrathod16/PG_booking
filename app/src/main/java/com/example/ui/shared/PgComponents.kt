@@ -23,8 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.HomeWork
+import androidx.compose.material.icons.outlined.Iron
+import androidx.compose.material.icons.outlined.LocalDining
+import androidx.compose.material.icons.outlined.LocalLaundryService
+import androidx.compose.material.icons.outlined.NetworkWifi
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -126,6 +133,46 @@ fun StatusPill(
 }
 
 @Composable
+fun AmenityTag(amenity: String, modifier: Modifier = Modifier) {
+    val icon = when {
+        amenity.contains("Wi-Fi", true) -> Icons.Outlined.NetworkWifi
+        amenity.contains("AC", true) || amenity.contains("Air Con", true) -> Icons.Outlined.AcUnit
+        amenity.contains("Meal", true) || amenity.contains("Food", true) -> Icons.Outlined.LocalDining
+        amenity.contains("Laundry", true) -> Icons.Outlined.LocalLaundryService
+        amenity.contains("Power", true) -> Icons.Outlined.FlashOn
+        amenity.contains("CCTV", true) || amenity.contains("Security", true) -> Icons.Outlined.Security
+        amenity.contains("Iron", true) -> Icons.Outlined.Iron
+        else -> null
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = amenity,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 fun BookingStatusPill(status: BookingStatus) {
     val (bg, fg) = when (status) {
         BookingStatus.CONFIRMED -> SageGreenContainer to SageGreen
@@ -179,10 +226,10 @@ fun PgCard(
     Card(
         modifier = cardModifier
             .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large),
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), MaterialTheme.shapes.large),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         content = content
     )
 }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -38,6 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,11 +60,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.GenderType
 import com.example.data.model.PgCatalog
 import com.example.data.model.PgFormatters
@@ -98,276 +102,257 @@ fun TenantExploreScreen(
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .widthIn(max = 840.dp)
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Header + Search
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .widthIn(max = 840.dp)
+                    .fillMaxSize()
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Find your next PG",
-                        style = MaterialTheme.typography.headlineMedium
-                    )
-                    Text(
-                        text = "Verified stays across Indian cities",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(
-                    onClick = onOpenNotifications,
-                    modifier = Modifier.testTag("notifications_button")
+                // Header + Branding
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BadgedBox(
-                        badge = {
-                            if (unreadNotificationCount > 0) {
-                                Badge { Text(unreadNotificationCount.toString()) }
-                            }
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Explore Stays",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "Find premium coliving spaces in ${filter.selectedCity}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenNotifications,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surface, CircleShape)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Notifications,
-                            contentDescription = "Notifications"
-                        )
-                    }
-                }
-            }
-
-            // Search + Filter Row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = filter.query,
-                    onValueChange = { q -> onUpdateFilter { it.copy(query = q) } },
-                    placeholder = { Text("Search city, locality or PG...") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (filter.query.isNotEmpty()) {
-                            IconButton(onClick = { onUpdateFilter { it.copy(query = "") } }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                        BadgedBox(
+                            badge = {
+                                if (unreadNotificationCount > 0) {
+                                    Badge { Text(unreadNotificationCount.toString()) }
+                                }
                             }
-                        }
-                    },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("explore_search_input")
-                )
-
-                Surface(
-                    onClick = { showFilterSheet = true },
-                    shape = MaterialTheme.shapes.medium,
-                    color = if (filter.genderFilter != null || filter.instantOnly || filter.sortOption != PropertySortOption.FEATURED)
-                        MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    modifier = Modifier
-                        .size(54.dp)
-                        .testTag("explore_filter_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Tune,
-                            contentDescription = "Filters and sort",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // City chips
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(PgCatalog.cities) { city ->
-                    FilterChip(
-                        selected = filter.selectedCity == city,
-                        onClick = { onUpdateFilter { it.copy(selectedCity = city) } },
-                        label = { Text(city) },
-                        modifier = Modifier.testTag("city_chip_$city")
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            when (propertiesState) {
-                is UiState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
-                is UiState.Error -> {
-                    PgErrorBanner(message = propertiesState.message)
-                }
-                is UiState.Success -> {
-                    val properties = propertiesState.data
-                    if (properties.isEmpty()) {
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
-                            item {
-                                PgEmptyState(
-                                    title = if (filter.query.isNotBlank() || filter.selectedCity != "All Cities")
-                                        "No matching PGs found"
-                                    else "No approved PG listings yet",
-                                    subtitle = if (isAdmin)
-                                        "Publish 3 curated Bengaluru, Pune & Hyderabad PG stays or create one in Owner Mode."
-                                    else
-                                        "Switch to Owner Mode to list your PG property, or adjust your search filters.",
-                                    primaryActionLabel = if (isAdmin) "Publish 3 Starter PGs" else "List a PG (Owner Mode)",
-                                    onPrimaryAction = if (isAdmin) onSeedDemoCatalog else onSwitchToOwner,
-                                    secondaryActionLabel = if (filter.query.isNotBlank() || filter.selectedCity != "All Cities" || filter.genderFilter != null)
-                                        "Reset Filters"
-                                    else null,
-                                    onSecondaryAction = { onUpdateFilter { ExploreFilter() } }
-                                )
-                            }
-                        }
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.fillMaxSize()
                         ) {
-                            items(properties, key = { it.id }) { property ->
-                                val isSaved = favoriteIds.contains(property.id)
-                                PropertyDiscoveryCard(
-                                    property = property,
-                                    isSaved = isSaved,
-                                    onClick = { onOpenProperty(property.id) },
-                                    onToggleFavorite = { onToggleFavorite(property, isSaved) }
-                                )
+                            Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                        }
+                    }
+                }
+
+                // Search Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = filter.query,
+                        onValueChange = { q -> onUpdateFilter { it.copy(query = q) } },
+                        placeholder = { Text("Search locality or PG name...") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                        trailingIcon = {
+                            if (filter.query.isNotEmpty()) {
+                                IconButton(onClick = { onUpdateFilter { it.copy(query = "") } }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Clear")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Surface(
+                        onClick = { showFilterSheet = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(54.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Tune, contentDescription = "Filters")
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // City Chips
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(PgCatalog.cities) { city ->
+                        FilterChip(
+                            selected = filter.selectedCity == city,
+                            onClick = { onUpdateFilter { it.copy(selectedCity = city) } },
+                            label = { Text(city, modifier = Modifier.padding(vertical = 4.dp)) },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                when (propertiesState) {
+                    is UiState.Loading -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(strokeWidth = 3.dp)
+                        }
+                    }
+                    is UiState.Error -> {
+                        PgErrorBanner(message = propertiesState.message)
+                    }
+                    is UiState.Success -> {
+                        val properties = propertiesState.data
+                        if (properties.isEmpty()) {
+                            PgEmptyState(
+                                title = "No listings found",
+                                subtitle = "We couldn't find anything matching your filters.",
+                                primaryActionLabel = "Reset All Filters",
+                                onPrimaryAction = { onUpdateFilter { ExploreFilter() } }
+                            )
+                        } else {
+                            LazyColumn(
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(20.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(properties, key = { it.id }) { property ->
+                                    val isSaved = favoriteIds.contains(property.id)
+                                    PropertyDiscoveryCard(
+                                        property = property,
+                                        isSaved = isSaved,
+                                        onClick = { onOpenProperty(property.id) },
+                                        onToggleFavorite = { onToggleFavorite(property, isSaved) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+        
+        // Floating "Map" Button
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 24.dp),
+            color = MaterialTheme.colorScheme.secondary,
+            contentColor = MaterialTheme.colorScheme.onSecondary,
+            shape = RoundedCornerShape(50),
+            shadowElevation = 6.dp,
+            onClick = { /* Toggle Map View */ }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Map View", style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 
     if (showFilterSheet) {
         ModalBottomSheet(onDismissRequest = { showFilterSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Filters & Sorting", style = MaterialTheme.typography.headlineSmall)
-                    TextButton(onClick = { onUpdateFilter { ExploreFilter() } }) {
-                        Text("Reset")
-                    }
-                }
+            FilterContent(filter = filter, onUpdateFilter = onUpdateFilter, onApply = { showFilterSheet = false })
+        }
+    }
+}
 
-                Text("Gender Category", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+@Composable
+private fun FilterContent(
+    filter: ExploreFilter,
+    onUpdateFilter: ((ExploreFilter) -> ExploreFilter) -> Unit,
+    onApply: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Filters", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { onUpdateFilter { ExploreFilter() } }) {
+                Text("Clear all")
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Gender Category", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(null to "Any").plus(GenderType.entries.map { it to it.label }).forEach { (type, label) ->
                     FilterChip(
-                        selected = filter.genderFilter == null,
-                        onClick = { onUpdateFilter { it.copy(genderFilter = null) } },
-                        label = { Text("Any") }
+                        selected = filter.genderFilter == type,
+                        onClick = { onUpdateFilter { it.copy(genderFilter = type) } },
+                        label = { Text(label) }
                     )
-                    GenderType.entries.forEach { g ->
-                        FilterChip(
-                            selected = filter.genderFilter == g,
-                            onClick = { onUpdateFilter { it.copy(genderFilter = g) } },
-                            label = { Text(g.label) }
-                        )
-                    }
-                }
-
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Max Monthly Rent", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            text = PgFormatters.formatInr(filter.maxBudget),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Slider(
-                        value = filter.maxBudget.toFloat(),
-                        onValueChange = { v -> onUpdateFilter { it.copy(maxBudget = v.toLong()) } },
-                        valueRange = 5000f..40000f,
-                        steps = 6
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Instant Booking Only", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "Lock bed & pay immediately without waiting",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = filter.instantOnly,
-                        onCheckedChange = { checked -> onUpdateFilter { it.copy(instantOnly = checked) } }
-                    )
-                }
-
-                Text("Sort By", style = MaterialTheme.typography.titleSmall)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    PropertySortOption.entries.forEach { opt ->
-                        FilterChip(
-                            selected = filter.sortOption == opt,
-                            onClick = { onUpdateFilter { it.copy(sortOption = opt) } },
-                            label = { Text(opt.label) }
-                        )
-                    }
-                }
-
-                Button(
-                    onClick = { showFilterSheet = false },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Text("Apply Filters")
                 }
             }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Monthly Budget", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Up to ${PgFormatters.formatInr(filter.maxBudget)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            }
+            Slider(
+                value = filter.maxBudget.toFloat(),
+                onValueChange = { v -> onUpdateFilter { it.copy(maxBudget = v.toLong()) } },
+                valueRange = 5000f..40000f,
+                steps = 7
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Instant Booking", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Only show properties you can book immediately", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = filter.instantOnly, onCheckedChange = { checkedValue -> onUpdateFilter { it.copy(instantOnly = checkedValue) } })
+        }
+
+        Button(
+            onClick = onApply,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = MaterialTheme.shapes.medium
+        ) {
+            Text("Show Results")
         }
     }
 }
@@ -386,7 +371,7 @@ fun PropertyDiscoveryCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(186.dp)
+                .height(220.dp)
         ) {
             PropertyCoverImage(
                 imageKey = property.imageKeys.firstOrNull() ?: "img_room_single",
@@ -394,7 +379,16 @@ fun PropertyDiscoveryCard(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Top badges
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.5f))
+                        )
+                    )
+            )
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -403,24 +397,29 @@ fun PropertyDiscoveryCard(
                 verticalAlignment = Alignment.Top
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StatusPill(
-                        text = property.genderEnum.label,
-                        containerColor = Color(0xFF1E2229),
-                        contentColor = Color.White
-                    )
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = property.genderEnum.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                     if (property.instantBookingEnabled) {
                         Surface(
                             color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            shape = RoundedCornerShape(50)
+                            shape = RoundedCornerShape(8.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(13.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text("Instant", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color.White)
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("INSTANT", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -429,20 +428,37 @@ fun PropertyDiscoveryCard(
                 Surface(
                     onClick = onToggleFavorite,
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 3.dp,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("favorite_button_${property.id}")
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = if (isSaved) "Remove from saved" else "Save property",
-                            tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            contentDescription = null,
+                            tint = if (isSaved) MaterialTheme.colorScheme.primary else Color.Black,
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                }
+            }
+            
+            Surface(
+                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+                color = Color.Transparent
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = PgFormatters.formatInr(property.monthlyRentStart),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "/mo",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.padding(bottom = 4.dp, start = 2.dp)
+                    )
                 }
             }
         }
@@ -459,28 +475,20 @@ fun PropertyDiscoveryCard(
                 Text(
                     text = property.name,
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    color = AmberContainer,
-                    contentColor = AmberGold,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = if (property.reviewCount > 0) "${property.rating}" else "New",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (property.reviewCount > 0) "${property.rating}" else "New",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
@@ -488,43 +496,30 @@ fun PropertyDiscoveryCard(
                 Icon(
                     imageVector = Icons.Filled.LocationOn,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "${property.locality}, ${property.city}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            
+            val availColor = if (property.availableBeds > 0) SageGreen else AmberGold
+            val availBg = if (property.availableBeds > 0) SageGreenContainer else AmberContainer
+            
+            Surface(
+                color = availBg,
+                shape = RoundedCornerShape(6.dp)
             ) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = PgFormatters.formatInr(property.monthlyRentStart),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "/month",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 2.dp, start = 2.dp)
-                    )
-                }
-
-                StatusPill(
-                    text = if (property.availableBeds > 0) "${property.availableBeds} beds open" else "Waitlist",
-                    containerColor = if (property.availableBeds > 0) SageGreenContainer else AmberContainer,
-                    contentColor = if (property.availableBeds > 0) SageGreen else AmberGold
+                Text(
+                    text = if (property.availableBeds > 0) "${property.availableBeds} beds available" else "Filling fast!",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = availColor,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
         }

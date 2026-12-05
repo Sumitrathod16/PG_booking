@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -33,7 +35,9 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,18 +61,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.Bed
 import com.example.data.model.BedStatus
 import com.example.data.model.PgFormatters
 import com.example.data.model.Property
 import com.example.data.model.Review
 import com.example.data.model.Room
+import com.example.ui.shared.AmenityTag
 import com.example.ui.shared.PgCard
+import com.example.ui.shared.PgEmptyState
 import com.example.ui.shared.PgErrorBanner
 import com.example.ui.shared.PropertyCoverImage
 import com.example.ui.shared.StatusPill
@@ -98,7 +104,7 @@ fun TenantPropertyDetailScreen(
     BackHandler(onBack = onBack)
 
     var selectedBed by remember { mutableStateOf<Bed?>(null) }
-    val moveInOptions = remember { listOf("01 Dec 2026", "15 Dec 2026", "01 Jan 2027") }
+    val moveInOptions = remember { listOf("Immediate", "In 7 Days", "Next Month 1st") }
     var moveInDate by remember { mutableStateOf(moveInOptions.first()) }
     var showReviewDialog by remember { mutableStateOf(false) }
 
@@ -113,22 +119,30 @@ fun TenantPropertyDetailScreen(
             if (property != null) {
                 Surface(
                     tonalElevation = 4.dp,
-                    shadowElevation = 8.dp,
-                    color = MaterialTheme.colorScheme.surface
+                    shadowElevation = 12.dp,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
                     ) {
                         val bed = selectedBed
                         if (bed == null) {
-                            Text(
-                                text = "Select an available bed above to continue",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Select a bed to book",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -138,17 +152,22 @@ fun TenantPropertyDetailScreen(
                                 Column {
                                     Text(
                                         text = "Room ${bed.roomNumber} • Bed ${bed.bedCode}",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Total due: ${PgFormatters.formatInr(bed.monthlyRent + bed.securityDeposit)} (incl. deposit)",
+                                        text = "Total due: ${PgFormatters.formatInr(bed.monthlyRent + bed.securityDeposit)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                StatusPill(
+                                    text = bed.sharingEnum.label,
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -159,7 +178,7 @@ fun TenantPropertyDetailScreen(
                                         enabled = !actionBusy,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .testTag("request_approval_button"),
+                                            .height(48.dp),
                                         shape = MaterialTheme.shapes.medium
                                     ) {
                                         Text("Request Approval")
@@ -169,10 +188,10 @@ fun TenantPropertyDetailScreen(
                                         enabled = !actionBusy,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .testTag("instant_book_button"),
+                                            .height(48.dp),
                                         shape = MaterialTheme.shapes.medium
                                     ) {
-                                        Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text("Instant Book")
                                     }
@@ -182,7 +201,7 @@ fun TenantPropertyDetailScreen(
                                         enabled = !actionBusy,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .testTag("request_approval_button"),
+                                            .height(48.dp),
                                         shape = MaterialTheme.shapes.medium
                                     ) {
                                         Text("Request Owner Approval")
@@ -230,7 +249,7 @@ fun TenantPropertyDetailScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(280.dp)
+                                    .height(320.dp)
                             ) {
                                 HorizontalPager(
                                     state = pagerState,
@@ -243,6 +262,17 @@ fun TenantPropertyDetailScreen(
                                     )
                                 }
 
+                                // Gradient overlay for readability
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent, Color.Transparent)
+                                            )
+                                        )
+                                )
+
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -253,215 +283,276 @@ fun TenantPropertyDetailScreen(
                                     Surface(
                                         onClick = onBack,
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surface,
-                                        shadowElevation = 4.dp,
-                                        modifier = Modifier.size(44.dp).testTag("detail_back_button")
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        shadowElevation = 2.dp,
+                                        modifier = Modifier.size(40.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
+                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.Black)
                                         }
                                     }
 
                                     Surface(
                                         onClick = { onToggleFavorite(property, isSaved) },
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surface,
-                                        shadowElevation = 4.dp,
-                                        modifier = Modifier.size(44.dp)
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        shadowElevation = 2.dp,
+                                        modifier = Modifier.size(40.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                                contentDescription = "Save property",
-                                                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                contentDescription = "Save",
+                                                tint = if (isSaved) MaterialTheme.colorScheme.primary else Color.Black
                                             )
                                         }
                                     }
                                 }
 
-                                // Pager indicators
                                 if (gallery.size > 1) {
-                                    Row(
+                                    Surface(
                                         modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            .align(Alignment.BottomEnd)
+                                            .padding(16.dp),
+                                        color = Color.Black.copy(alpha = 0.6f),
+                                        shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        repeat(gallery.size) { i ->
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(if (pagerState.currentPage == i) 9.dp else 7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (pagerState.currentPage == i) Color.White
-                                                        else Color.White.copy(alpha = 0.5f)
-                                                    )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Overview
-                        item {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    StatusPill(
-                                        text = property.genderEnum.label,
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                    if (property.instantBookingEnabled) {
-                                        StatusPill(
-                                            text = "Instant Bookable",
-                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.primary
+                                        Text(
+                                            text = "${pagerState.currentPage + 1} / ${gallery.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
-                                    StatusPill(
-                                        text = "${property.availableBeds} / ${property.totalBeds} beds free",
-                                        containerColor = SageGreenContainer,
-                                        contentColor = SageGreen
-                                    )
                                 }
+                            }
+                        }
 
-                                Text(property.name, style = MaterialTheme.typography.headlineMedium)
-
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "${property.address}, ${property.locality}, ${property.city}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                PgCard {
-                                    Row(
-                                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column {
-                                            Text("Starting Rent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(PgFormatters.formatInr(property.monthlyRentStart) + "/mo", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        // Basic Info Section
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = property.name,
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "${property.locality}, ${property.city}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            Text("Security Deposit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(PgFormatters.formatInr(property.securityDeposit), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Surface(
+                                        color = AmberContainer,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Filled.Star, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = if (property.reviewCount > 0) "${property.rating}" else "New",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = AmberGold
+                                            )
                                         }
                                     }
                                 }
 
-                                Text(property.description, style = MaterialTheme.typography.bodyMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    StatusPill(property.genderEnum.label, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                                    if (property.instantBookingEnabled) {
+                                        StatusPill("Instant Confirmation", SageGreenContainer, SageGreen)
+                                    }
+                                }
+
+                                Text(
+                                    text = property.description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 20.sp
+                                )
+
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                                // Highlights Row
+                                if (property.nearbyHighlights.isNotEmpty()) {
+                                    Text("Nearby Highlights", style = MaterialTheme.typography.titleMedium)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        property.nearbyHighlights.forEach { (place, dist) ->
+                                            Column {
+                                                Text(place, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(dist, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+
+                                Button(
+                                    onClick = { /* Open map */ },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    variant = ButtonVariant.Tonal,
+                                    shape = MaterialTheme.shapes.medium
+                                ) {
+                                    Icon(Icons.Default.Map, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("View on Map")
+                                }
                             }
                         }
 
-                        // Move-in date & Room/Bed Selection Matrix
+                        // Amenities Grid
                         item {
                             Column(
                                 modifier = Modifier.padding(horizontal = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text("Select Move-in Date", style = MaterialTheme.typography.titleMedium)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    moveInOptions.forEach { d ->
-                                        FilterChip(
-                                            selected = moveInDate == d,
-                                            onClick = { moveInDate = d },
-                                            label = { Text(d) }
-                                        )
+                                Text("Amenities", style = MaterialTheme.typography.titleMedium)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    property.amenities.forEach { AmenityTag(it) }
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+                        }
+
+                        // Availability & Matrix
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                                    .padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text("Check Availability", style = MaterialTheme.typography.titleMedium)
+                                
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Target Move-in Date", style = MaterialTheme.typography.labelMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        moveInOptions.forEach { opt ->
+                                            FilterChip(
+                                                selected = moveInDate == opt,
+                                                onClick = { moveInDate = opt },
+                                                label = { Text(opt) }
+                                            )
+                                        }
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text("Rooms & Live Bed Matrix", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = "Tap any available green bed to lock it for booking.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("Live Bed Inventory", style = MaterialTheme.typography.titleSmall)
                             }
                         }
 
                         if (rooms.isEmpty()) {
                             item {
-                                Text(
-                                    text = "No published rooms available yet.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(20.dp)
+                                PgEmptyState(
+                                    title = "No rooms listed",
+                                    subtitle = "Check back later or contact owner."
                                 )
                             }
                         } else {
                             items(rooms, key = { it.id }) { room ->
                                 val roomBeds = beds.filter { it.roomId == room.id }
-                                PgCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-                                    Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
+                                PgCard(
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column {
                                                 Text(
-                                                    text = "Room ${room.roomNumber} • ${room.sharingEnum.label}",
+                                                    text = "Room ${room.roomNumber} (${room.sharingEnum.label})",
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
-                                                    text = "${room.floor} • Deposit ${PgFormatters.formatInr(room.securityDeposit)}",
+                                                    text = "${room.floor} • Dep. ${PgFormatters.formatInr(room.securityDeposit)}",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                             Text(
                                                 text = "${PgFormatters.formatInr(room.monthlyRent)}/mo",
-                                                style = MaterialTheme.typography.titleSmall,
+                                                style = MaterialTheme.typography.titleMedium,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
-
+                                        Spacer(modifier = Modifier.height(16.dp))
                                         FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             roomBeds.forEach { bed ->
-                                                val avail = bed.isEffectivelyAvailable()
+                                                val isAvail = bed.isEffectivelyAvailable()
                                                 val isSelected = selectedBed?.id == bed.id
-                                                val (bg, fg) = when {
-                                                    isSelected -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
-                                                    avail -> SageGreenContainer to SageGreen
-                                                    bed.statusEnum == BedStatus.RESERVED -> AmberContainer to AmberGold
-                                                    else -> RoseContainer to RoseAlert
+                                                
+                                                val color = when {
+                                                    isSelected -> MaterialTheme.colorScheme.primary
+                                                    isAvail -> SageGreen
+                                                    bed.statusEnum == BedStatus.RESERVED -> AmberGold
+                                                    else -> RoseAlert
                                                 }
+
                                                 Surface(
-                                                    color = bg,
-                                                    contentColor = fg,
+                                                    onClick = { if (isAvail) selectedBed = bed },
+                                                    enabled = isAvail,
                                                     shape = RoundedCornerShape(12.dp),
-                                                    border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null,
-                                                    modifier = Modifier
-                                                        .clickable(enabled = avail) { selectedBed = bed }
-                                                        .testTag("bed_chip_${bed.id}")
+                                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                                    border = BorderStroke(1.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else color.copy(alpha = 0.4f)),
+                                                    modifier = Modifier.widthIn(min = 80.dp)
                                                 ) {
-                                                    Row(
+                                                    Column(
                                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
+                                                        horizontalAlignment = Alignment.CenterHorizontally
                                                     ) {
-                                                        Icon(Icons.Filled.Bed, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Icon(
+                                                            Icons.Default.Bed,
+                                                            contentDescription = null,
+                                                            tint = color,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.height(4.dp))
                                                         Text(
-                                                            text = "${bed.bedCode} • ${if (avail) "Free" else bed.statusEnum.label}",
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.SemiBold
+                                                            text = bed.bedCode,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = color
+                                                        )
+                                                        Text(
+                                                            text = if (isAvail) "Free" else bed.statusEnum.label,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontSize = 9.sp,
+                                                            color = color.copy(alpha = 0.8f)
                                                         )
                                                     }
                                                 }
@@ -472,39 +563,36 @@ fun TenantPropertyDetailScreen(
                             }
                         }
 
-                        // Amenities & House Rules
+                        // Rules & Policies
                         item {
                             Column(
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                Text("Amenities", style = MaterialTheme.typography.titleMedium)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    property.amenities.forEach { a ->
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surfaceVariant,
-                                            shape = RoundedCornerShape(50)
-                                        ) {
-                                            Text(
-                                                text = a,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                            )
-                                        }
+                                HorizontalDivider()
+                                Text("House Rules", style = MaterialTheme.typography.titleMedium)
+                                property.houseRules.forEach { rule ->
+                                    Row(verticalAlignment = Alignment.Top) {
+                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = SageGreen, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(rule, style = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
 
-                                HorizontalDivider()
-
-                                Text("House Rules", style = MaterialTheme.typography.titleMedium)
-                                property.houseRules.forEach { rule ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(rule, style = MaterialTheme.typography.bodyMedium)
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column {
+                                            Text("Notice Period", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            Text("${property.noticePeriodDays} days notice required before move-out.", style = MaterialTheme.typography.bodySmall)
+                                        }
                                     }
                                 }
 
@@ -517,30 +605,39 @@ fun TenantPropertyDetailScreen(
                                 ) {
                                     Text("Reviews (${reviews.size})", style = MaterialTheme.typography.titleMedium)
                                     TextButton(onClick = { showReviewDialog = true }) {
-                                        Text("Write Review")
+                                        Text("Rate Property")
                                     }
+                                }
+
+                                if (reviews.isEmpty()) {
+                                    Text("No reviews yet. Be the first to rate!", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
 
-                        items(reviews, key = { it.id }) { rev ->
-                            PgCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp)) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(rev.userName, style = MaterialTheme.typography.titleSmall)
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Filled.Star, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(3.dp))
-                                            Text("${rev.rating}/5", style = MaterialTheme.typography.labelMedium)
+                        items(reviews) { rev ->
+                            PgCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(rev.userName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Row {
+                                            repeat(5) { i ->
+                                                Icon(
+                                                    Icons.Filled.Star,
+                                                    contentDescription = null,
+                                                    tint = if (i < rev.rating) AmberGold else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
                                         }
                                     }
-                                    Text(rev.comment, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(rev.comment, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(PgFormatters.formatShortDate(rev.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                                 }
                             }
                         }
+                        
+                        item { Spacer(modifier = Modifier.height(20.dp)) }
                     }
                 }
             }
@@ -552,16 +649,20 @@ fun TenantPropertyDetailScreen(
         var comment by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showReviewDialog = false },
-            title = { Text("Rate ${property.name}") },
+            title = { Text("Rate your stay") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
                         (1..5).forEach { star ->
-                            IconButton(onClick = { rating = star }) {
+                            IconButton(onClick = { rating = star }, modifier = Modifier.size(48.dp)) {
                                 Icon(
                                     imageVector = Icons.Filled.Star,
                                     contentDescription = "$star stars",
-                                    tint = if (star <= rating) AmberGold else MaterialTheme.colorScheme.outline
+                                    tint = if (star <= rating) AmberGold else MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(32.dp)
                                 )
                             }
                         }
@@ -569,9 +670,10 @@ fun TenantPropertyDetailScreen(
                     OutlinedTextField(
                         value = comment,
                         onValueChange = { comment = it },
-                        label = { Text("Share your stay experience (as $tenantName)") },
+                        placeholder = { Text("How was the food, hygiene and staff?") },
                         minLines = 3,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium
                     )
                 }
             },
@@ -581,7 +683,7 @@ fun TenantPropertyDetailScreen(
                         onSubmitReview(property, rating, comment)
                         showReviewDialog = false
                     },
-                    enabled = comment.trim().length >= 2
+                    enabled = comment.isNotBlank()
                 ) {
                     Text("Post Review")
                 }
@@ -591,4 +693,18 @@ fun TenantPropertyDetailScreen(
             }
         )
     }
+}
+
+// Helper to keep code clean if Material3 doesn't have ButtonVariant or similar (using standard M3 buttons)
+private enum class ButtonVariant { Tonal }
+
+@Composable
+private fun Button(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    variant: ButtonVariant,
+    shape: androidx.compose.ui.graphics.Shape,
+    content: @Composable RowScope.() -> Unit
+) {
+    androidx.compose.material3.FilledTonalButton(onClick = onClick, modifier = modifier, shape = shape, content = content)
 }
