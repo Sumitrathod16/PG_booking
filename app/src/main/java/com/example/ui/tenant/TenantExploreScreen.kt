@@ -1,12 +1,9 @@
 package com.example.ui.tenant
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,6 +71,7 @@ import com.example.data.model.Property
 import com.example.ui.shared.PgCard
 import com.example.ui.shared.PgEmptyState
 import com.example.ui.shared.PgErrorBanner
+import com.example.ui.shared.PgShimmerCard
 import com.example.ui.shared.PropertyCoverImage
 import com.example.ui.shared.StatusPill
 import com.example.ui.theme.AmberContainer
@@ -84,7 +82,7 @@ import com.example.ui.viewmodel.ExploreFilter
 import com.example.ui.viewmodel.PropertySortOption
 import com.example.ui.viewmodel.UiState
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TenantExploreScreen(
     propertiesState: UiState<List<Property>>,
@@ -123,29 +121,59 @@ fun TenantExploreScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Explore Stays",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Explore Stays",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            if (isAdmin) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "ADMIN",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = "Find premium coliving spaces in ${filter.selectedCity}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(
-                        onClick = onOpenNotifications,
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surface, CircleShape)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        BadgedBox(
-                            badge = {
-                                if (unreadNotificationCount > 0) {
-                                    Badge { Text(unreadNotificationCount.toString()) }
-                                }
-                            }
+                        OutlinedButton(
+                            onClick = onSwitchToOwner,
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                            Text("Owner Mode", style = MaterialTheme.typography.labelSmall)
+                        }
+
+                        IconButton(
+                            onClick = onOpenNotifications,
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surface, CircleShape)
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadNotificationCount > 0) {
+                                        Badge { Text(unreadNotificationCount.toString()) }
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                            }
                         }
                     }
                 }
@@ -218,8 +246,15 @@ fun TenantExploreScreen(
 
                 when (propertiesState) {
                     is UiState.Loading -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(strokeWidth = 3.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp)
+                        ) {
+                            repeat(3) {
+                                PgShimmerCard()
+                            }
                         }
                     }
                     is UiState.Error -> {
@@ -230,9 +265,11 @@ fun TenantExploreScreen(
                         if (properties.isEmpty()) {
                             PgEmptyState(
                                 title = "No listings found",
-                                subtitle = "We couldn't find anything matching your filters.",
+                                subtitle = "We couldn't find anything matching your filters or catalog is empty.",
                                 primaryActionLabel = "Reset All Filters",
-                                onPrimaryAction = { onUpdateFilter { ExploreFilter() } }
+                                onPrimaryAction = { onUpdateFilter { ExploreFilter() } },
+                                secondaryActionLabel = "Seed Demo Catalog",
+                                onSecondaryAction = onSeedDemoCatalog
                             )
                         } else {
                             LazyColumn(
@@ -485,7 +522,7 @@ fun PropertyDiscoveryCard(
                     Icon(Icons.Filled.Star, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (property.reviewCount > 0) "${property.rating}" else "New",
+                        text = if (property.reviewCount > 0) property.rating.toString() else "New",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
