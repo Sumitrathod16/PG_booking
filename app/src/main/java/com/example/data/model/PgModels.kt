@@ -385,7 +385,6 @@ object PgCatalog {
         else -> null
     }
 }
-
 object PgFormatters {
     private val inrFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
         maximumFractionDigits = 0
