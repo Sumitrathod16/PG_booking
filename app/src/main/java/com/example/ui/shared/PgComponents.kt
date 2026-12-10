@@ -1,6 +1,6 @@
 package com.example.ui.shared
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,10 +50,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,30 +83,20 @@ fun PropertyCoverImage(
     modifier: Modifier = Modifier
 ) {
     val resId = PgCatalog.drawableForKey(imageKey)
-    if (resId != null) {
-        Image(
-            painter = painterResource(id = resId),
-            contentDescription = contentDescription,
-            modifier = modifier,
-            contentScale = ContentScale.Crop
-        )
-    } else if (imageKey.startsWith("content://") || imageKey.startsWith("http")) {
-        AsyncImage(
-            model = imageKey,
-            contentDescription = contentDescription,
-            modifier = modifier,
-            contentScale = ContentScale.Crop,
-            error = painterResource(id = R.drawable.img_room_single),
-            placeholder = painterResource(id = R.drawable.img_room_single)
-        )
-    } else {
-        Image(
-            painter = painterResource(id = R.drawable.img_room_single),
-            contentDescription = contentDescription,
-            modifier = modifier,
-            contentScale = ContentScale.Crop
-        )
+    val placeholderPainter = ColorPainter(MaterialTheme.colorScheme.surfaceVariant)
+    val model: Any = when {
+        resId != null -> resId
+        imageKey.startsWith("content://") || imageKey.startsWith("http") -> imageKey
+        else -> R.drawable.img_room_single
     }
+    AsyncImage(
+        model = model,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        contentScale = ContentScale.Crop,
+        placeholder = placeholderPainter,
+        error = placeholderPainter
+    )
 }
 
 @Composable
@@ -147,8 +137,9 @@ fun AmenityTag(amenity: String, modifier: Modifier = Modifier) {
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
         modifier = modifier
     ) {
         Row(
@@ -167,7 +158,7 @@ fun AmenityTag(amenity: String, modifier: Modifier = Modifier) {
             Text(
                 text = amenity,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
@@ -239,10 +230,10 @@ fun PgCard(
     Card(
         modifier = cardModifier
             .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), MaterialTheme.shapes.large),
+            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         content = content
     )
 }

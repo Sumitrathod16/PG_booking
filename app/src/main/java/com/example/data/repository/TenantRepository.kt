@@ -14,6 +14,7 @@ import com.example.data.model.Property
 import com.example.data.model.Review
 import com.example.data.model.Room
 import com.example.data.model.SettlementStatus
+import com.example.data.model.SignUpDraft
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.data.model.VisitRequest
@@ -72,29 +73,85 @@ class TenantRepository(
         )
     }
 
-    suspend fun ensureUserProfile(): Result<UserProfile> {
+    suspend fun ensureUserProfile(signUpDraft: SignUpDraft? = null): Result<UserProfile> {
         val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "users/${user.uid}"
         return try {
             val docRef = db.collection("users").document(user.uid)
             val existing = docRef.get().await()
+            val authPhone = user.phoneNumber?.takeIf { it.isNotBlank() }?.take(20)
+            val resolvedEmail = (user.email?.takeIf { it.isNotBlank() }
+                ?: signUpDraft?.trimmedEmail
+                ?: "${user.uid}@pgbooking.app").take(160)
+
             if (existing.exists()) {
-                val profile = existing.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                Result.success(profile ?: UserProfile(userId = user.uid, displayName = user.displayName ?: "Guest", email = user.email ?: ""))
+                val existingProfile = existing.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                if (signUpDraft != null && signUpDraft.isSignUp && signUpDraft.trimmedName.isNotEmpty()) {
+                    val updates = mutableMapOf<String, Any?>(
+                        "displayName" to signUpDraft.trimmedName,
+                        "activeRole" to signUpDraft.role.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    (signUpDraft.trimmedPhone ?: authPhone)?.let { updates["phone"] = it }
+                    signUpDraft.trimmedCity?.let { updates["city"] = it }
+                    docRef.update(updates).await()
+                    val merged = (existingProfile ?: UserProfile(userId = user.uid, email = resolvedEmail)).copy(
+                        displayName = signUpDraft.trimmedName,
+                        activeRole = signUpDraft.role.name,
+                        phone = signUpDraft.trimmedPhone ?: authPhone ?: existingProfile?.phone,
+                        city = signUpDraft.trimmedCity ?: existingProfile?.city
+                    )
+                    Result.success(merged)
+                } else {
+                    val newPhone = (authPhone ?: signUpDraft?.trimmedPhone)
+                    if (existingProfile?.phone.isNullOrBlank() && !newPhone.isNullOrBlank()) {
+                        docRef.update(
+                            mapOf(
+                                "phone" to newPhone,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                    Result.success(
+                        existingProfile ?: UserProfile(
+                            userId = user.uid,
+                            displayName = user.displayName ?: resolvedEmail.substringBefore("@"),
+                            email = resolvedEmail,
+                            phone = newPhone
+                        )
+                    )
+                }
             } else {
-                val displayName = (user.displayName?.takeIf { it.isNotBlank() } ?: user.email?.substringBefore("@") ?: "PG Guest").take(80)
-                val email = (user.email ?: "${user.uid}@pgbooking.app").take(160)
+                val fallbackName = (user.displayName?.takeIf { it.isNotBlank() }
+                    ?: resolvedEmail.substringBefore("@").takeIf { it.isNotBlank() }
+                    ?: "PG Guest").take(80)
+                val displayName = signUpDraft?.trimmedName?.takeIf { it.isNotEmpty() } ?: fallbackName
+                val roleName = signUpDraft?.role?.name ?: UserRole.TENANT.name
+                val phone = (signUpDraft?.trimmedPhone ?: authPhone)?.take(20)
+                val city = signUpDraft?.trimmedCity
                 val payload = mapOf(
                     "userId" to user.uid,
                     "displayName" to displayName,
-                    "email" to email,
-                    "activeRole" to UserRole.TENANT.name,
+                    "email" to resolvedEmail,
+                    "phone" to phone,
+                    "city" to city,
+                    "activeRole" to roleName,
                     "photoUrl" to user.photoUrl?.toString()?.take(500),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
                 docRef.set(payload).await()
-                Result.success(UserProfile(id = user.uid, userId = user.uid, displayName = displayName, email = email))
+                Result.success(
+                    UserProfile(
+                        id = user.uid,
+                        userId = user.uid,
+                        displayName = displayName,
+                        email = resolvedEmail,
+                        phone = phone,
+                        city = city,
+                        activeRole = roleName
+                    )
+                )
             }
         } catch (e: CancellationException) {
             throw e

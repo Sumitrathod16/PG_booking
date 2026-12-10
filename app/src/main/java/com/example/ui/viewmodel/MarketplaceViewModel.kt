@@ -9,6 +9,7 @@ import com.example.data.model.NotificationItem
 import com.example.data.model.Property
 import com.example.data.model.Review
 import com.example.data.model.Room
+import com.example.data.model.SignUpDraft
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.data.model.VisitRequest
@@ -32,11 +33,15 @@ import kotlinx.coroutines.launch
 class MarketplaceViewModel(
     private val tenantRepo: TenantRepository,
     private val ownerAdminRepo: OwnerAndAdminRepository,
-    private val currentUserId: String
+    private val currentUserId: String,
+    private val initialSignUpDraft: SignUpDraft? = null
 ) : ViewModel() {
 
     private val _isAdmin = MutableStateFlow(false)
     val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
+
+    private val _adminCheckResult = MutableStateFlow<Boolean?>(null)
+    val adminCheckResult: StateFlow<Boolean?> = _adminCheckResult.asStateFlow()
 
     private val _filter = MutableStateFlow(ExploreFilter())
     val filter: StateFlow<ExploreFilter> = _filter.asStateFlow()
@@ -54,8 +59,18 @@ class MarketplaceViewModel(
 
     init {
         viewModelScope.launch {
-            tenantRepo.ensureUserProfile()
-            _isAdmin.value = ownerAdminRepo.isCurrentUserAdmin()
+            tenantRepo.ensureUserProfile(initialSignUpDraft)
+            if (initialSignUpDraft != null && initialSignUpDraft.hasCompleteOwnerKyc()) {
+                ownerAdminRepo.saveOwnerProfile(
+                    businessName = initialSignUpDraft.trimmedBusinessName.orEmpty(),
+                    contactPhone = initialSignUpDraft.trimmedPhone.orEmpty(),
+                    city = initialSignUpDraft.trimmedCity.orEmpty(),
+                    upiId = initialSignUpDraft.trimmedUpiId.orEmpty()
+                )
+            }
+            val admin = ownerAdminRepo.isCurrentUserAdmin()
+            _isAdmin.value = admin
+            _adminCheckResult.value = admin
         }
     }
 

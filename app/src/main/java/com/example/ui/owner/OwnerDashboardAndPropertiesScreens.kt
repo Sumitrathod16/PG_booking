@@ -6,7 +6,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Apartment
@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -78,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Bed
 import com.example.data.model.BedStatus
@@ -102,7 +102,6 @@ import com.example.ui.theme.AmberGold
 import com.example.ui.theme.RoseAlert
 import com.example.ui.theme.RoseContainer
 import com.example.ui.theme.SageGreen
-import com.example.ui.theme.SageGreenContainer
 import com.example.ui.theme.TerracottaPrimary
 import com.example.ui.viewmodel.UiState
 
@@ -140,7 +139,9 @@ fun OwnerDashboardScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         LazyColumn(
-            modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
+            modifier = Modifier
+                .widthIn(max = 840.dp)
+                .fillMaxSize(),
             contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -151,11 +152,11 @@ fun OwnerDashboardScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
+                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary.copy(alpha = 0.88f))
                             )
                         )
                         .padding(horizontal = 20.dp)
-                        .padding(top = 24.dp, bottom = 32.dp)
+                        .padding(top = 20.dp, bottom = 28.dp)
                 ) {
                     Column {
                         Row(
@@ -163,50 +164,64 @@ fun OwnerDashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Business Console",
+                                    text = "Owner Console",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White.copy(alpha = 0.8f)
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                 )
                                 Text(
-                                    ownerProfile?.businessName ?: "Get Started",
+                                    text = ownerProfile?.businessName ?: "Setup Your PG Business",
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             IconButton(
                                 onClick = onOpenNotifications,
-                                modifier = Modifier.background(Color.White.copy(alpha = 0.2f), CircleShape)
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f), CircleShape)
+                                    .testTag("owner_notifications_button")
                             ) {
                                 BadgedBox(badge = { if (unreadNotifications > 0) Badge { Text("$unreadNotifications") } }) {
-                                    Icon(Icons.Filled.Notifications, contentDescription = "Notifications", tint = Color.White)
+                                    Icon(
+                                        imageVector = Icons.Filled.Notifications,
+                                        contentDescription = "Notifications",
+                                        tint = MaterialTheme.colorScheme.onPrimary
+                                    )
                                 }
                             }
                         }
-                        
-                        Spacer(modifier = Modifier.height(24.dp))
-                        
-                        // Earnings Summary Card Inside Hero
+
+                        Spacer(modifier = Modifier.height(20.dp))
+
                         Surface(
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.surface,
                             shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             shadowElevation = 4.dp
                         ) {
                             Row(
-                                modifier = Modifier.padding(20.dp).fillMaxWidth(),
+                                modifier = Modifier
+                                    .padding(18.dp)
+                                    .fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column {
                                     Text("Net Earnings", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(PgFormatters.formatInr(netEarnings), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        text = PgFormatters.formatInr(netEarnings),
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text("Occupancy", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.TrendingUp, contentDescription = null, tint = SageGreen, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = SageGreen, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text("$occupancyRate%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = SageGreen)
                                     }
@@ -221,7 +236,7 @@ fun OwnerDashboardScreen(
             item {
                 Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                     Text("Verification & Payouts", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     PgCard {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
@@ -237,17 +252,19 @@ fun OwnerDashboardScreen(
                                 }
                             }
                             Text(
-                                if (ownerProfile == null) "Setup your business name and UPI ID to start accepting bookings."
-                                else "${ownerProfile.city} • UPI: ${ownerProfile.upiId}",
+                                text = if (ownerProfile == null) "Setup your business name, phone, and UPI ID to start accepting payouts."
+                                else "${ownerProfile.city} • ${ownerProfile.contactPhone} • UPI: ${ownerProfile.upiId}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Button(
                                 onClick = { showKycDialog = true },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("owner_kyc_button"),
                                 shape = MaterialTheme.shapes.medium
                             ) {
-                                Text(if (ownerProfile == null) "Complete Setup" else "Update Payout Details")
+                                Text(if (ownerProfile == null) "Complete Business Setup" else "Update Payout Details")
                             }
                         }
                     }
@@ -263,12 +280,12 @@ fun OwnerDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Inventory Snapshot", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        TextButton(onClick = onGoToProperties) { Text("View All") }
+                        TextButton(onClick = onGoToProperties) { Text("View Properties") }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         KpiBox("Properties", "${properties.size}", Modifier.weight(1f))
-                        KpiBox("Beds Available", "$openBeds", Modifier.weight(1f), highlightColor = SageGreen)
+                        KpiBox("Beds Available", "$openBeds / $totalBeds", Modifier.weight(1f), highlightColor = SageGreen)
                     }
                 }
             }
@@ -276,8 +293,7 @@ fun OwnerDashboardScreen(
             // Pending Approvals
             item {
                 Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    Text("Pending Approvals (${pendingApprovals.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(12.dp))
+                    Text("Pending Booking Requests (${pendingApprovals.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -286,11 +302,13 @@ fun OwnerDashboardScreen(
                     Box(Modifier.padding(horizontal = 20.dp)) {
                         PgCard {
                             Text(
-                                "All clear! No pending requests.",
+                                text = "All clear! No pending approval requests.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(20.dp).fillMaxWidth(),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                modifier = Modifier
+                                    .padding(20.dp)
+                                    .fillMaxWidth(),
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -301,7 +319,12 @@ fun OwnerDashboardScreen(
                         PgCard {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         Text(req.tenantName.take(1).uppercase(), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                     }
                                     Spacer(Modifier.width(12.dp))
@@ -310,11 +333,11 @@ fun OwnerDashboardScreen(
                                         Text(req.propertyName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column {
                                         Text("Allocation", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("Rm ${req.roomNumber} • Bed ${req.bedCode}", style = MaterialTheme.typography.bodyMedium)
+                                        Text("Room ${req.roomNumber} • Bed ${req.bedCode}", style = MaterialTheme.typography.bodyMedium)
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text("Move-in", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -325,7 +348,9 @@ fun OwnerDashboardScreen(
                                     OutlinedButton(
                                         onClick = { onProcessBooking(req, false) },
                                         enabled = !actionBusy,
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("owner_decline_booking_${req.id}"),
                                         shape = MaterialTheme.shapes.medium
                                     ) {
                                         Text("Decline")
@@ -333,7 +358,9 @@ fun OwnerDashboardScreen(
                                     Button(
                                         onClick = { onProcessBooking(req, true) },
                                         enabled = !actionBusy,
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("owner_approve_booking_${req.id}"),
                                         shape = MaterialTheme.shapes.medium
                                     ) {
                                         Text("Approve")
@@ -376,17 +403,22 @@ fun OwnerKycDialog(
     onSave: (String, String, String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var bizName by remember { mutableStateOf(existing?.businessName ?: "") }
-    var phone by remember { mutableStateOf(existing?.contactPhone ?: "") }
-    var city by remember { mutableStateOf(existing?.city ?: "Bengaluru") }
-    var upi by remember { mutableStateOf(existing?.upiId ?: "") }
+    var bizName by remember(existing?.id) { mutableStateOf(existing?.businessName ?: "") }
+    var phone by remember(existing?.id) { mutableStateOf(existing?.contactPhone ?: "") }
+    var city by remember(existing?.id) { mutableStateOf(existing?.city ?: "Bengaluru") }
+    var upi by remember(existing?.id) { mutableStateOf(existing?.upiId ?: "") }
+
+    val canSave = bizName.trim().length >= 2 &&
+        phone.trim().length >= 6 &&
+        city.trim().length >= 2 &&
+        upi.trim().length >= 3
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Business Profile Setup") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("This information is used for tenant receipts and automated payouts.", style = MaterialTheme.typography.bodySmall)
+                Text("Used for tenant receipts and automated UPI payouts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(value = bizName, onValueChange = { bizName = it }, label = { Text("Business / PG Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Contact Phone") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("Primary City") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -395,9 +427,10 @@ fun OwnerKycDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(bizName, phone, city, upi) },
-                enabled = bizName.isNotBlank() && phone.length >= 10 && upi.contains("@"),
-                shape = MaterialTheme.shapes.medium
+                onClick = { onSave(bizName.trim(), phone.trim(), city.trim(), upi.trim()) },
+                enabled = canSave,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.testTag("save_owner_kyc_button")
             ) {
                 Text("Save Profile")
             }
@@ -408,7 +441,6 @@ fun OwnerKycDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OwnerPropertiesScreen(
     propertiesState: UiState<List<Property>>,
@@ -442,10 +474,11 @@ fun OwnerPropertiesScreen(
                 onClick = { showCreateSheet = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.testTag("add_pg_fab")
             ) {
                 Row(modifier = Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Icon(Icons.Filled.Add, contentDescription = "Add PG property")
                     Spacer(Modifier.width(8.dp))
                     Text("Add PG")
                 }
@@ -458,12 +491,16 @@ fun OwnerPropertiesScreen(
                 .padding(innerPadding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 840.dp)
+                    .fillMaxSize()
+            ) {
                 Text(
                     text = "My PG Portfolio",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
                 )
 
                 when (propertiesState) {
@@ -477,23 +514,26 @@ fun OwnerPropertiesScreen(
                             PgEmptyState(
                                 icon = Icons.Filled.Apartment,
                                 title = "Your portfolio is empty",
-                                subtitle = "List your PG properties here to start receiving bookings from verified tenants.",
+                                subtitle = "List your PG properties here to manage rooms, beds, and bookings.",
                                 primaryActionLabel = "Create Listing",
                                 onPrimaryAction = { showCreateSheet = true }
                             )
                         } else {
                             LazyColumn(
-                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 92.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 items(props, key = { it.id }) { prop ->
-                                    PgCard(onClick = { onManageInventory(prop) }) {
+                                    PgCard(
+                                        onClick = { onManageInventory(prop) },
+                                        modifier = Modifier.testTag("owner_property_card_${prop.id}")
+                                    ) {
                                         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                             PropertyCoverImage(
                                                 imageKey = prop.imageKeys.firstOrNull() ?: "img_room_single",
                                                 contentDescription = prop.name,
                                                 modifier = Modifier
-                                                    .size(90.dp)
+                                                    .size(88.dp)
                                                     .clip(RoundedCornerShape(12.dp))
                                             )
                                             Spacer(modifier = Modifier.width(16.dp))
@@ -502,17 +542,22 @@ fun OwnerPropertiesScreen(
                                                     ApprovalStatusPill(prop.approvalEnum)
                                                     Spacer(Modifier.width(8.dp))
                                                     if (prop.instantBookingEnabled) {
-                                                        Icon(Icons.Default.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                                        Icon(
+                                                            imageVector = Icons.Default.Bolt,
+                                                            contentDescription = "Instant booking enabled",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
                                                     }
                                                 }
                                                 Text(prop.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                                 Text(
-                                                    "${prop.locality} • ${prop.totalBeds - prop.availableBeds}/${prop.totalBeds} occupied",
+                                                    text = "${prop.locality}, ${prop.city} • ${prop.totalBeds - prop.availableBeds}/${prop.totalBeds} occupied",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                                 Text(
-                                                    "Rent: ${PgFormatters.formatInr(prop.monthlyRentStart)}/mo",
+                                                    text = "Starts at ${PgFormatters.formatInr(prop.monthlyRentStart)}/mo",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
@@ -529,11 +574,11 @@ fun OwnerPropertiesScreen(
     }
 
     if (showCreateSheet) {
-        CreatePropertySheet(
-            ownerName = ownerName,
+        PropertyEditorSheet(
+            existing = null,
             actionBusy = actionBusy,
-            onCreate = { n, c, l, a, g, r, d, inst, desc, am, imgs ->
-                onCreateProperty(ownerName, n, c, l, a, g, r, d, inst, desc, am, PgCatalog.defaultHouseRules, imgs)
+            onSave = { n, c, l, a, g, r, d, inst, desc, am, rules, imgs ->
+                onCreateProperty(ownerName, n, c, l, a, g, r, d, inst, desc, am, rules, imgs)
                 showCreateSheet = false
             },
             onDismiss = { showCreateSheet = false }
@@ -543,31 +588,62 @@ fun OwnerPropertiesScreen(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun CreatePropertySheet(
-    ownerName: String,
+private fun PropertyEditorSheet(
+    existing: Property?,
     actionBusy: Boolean,
-    onCreate: (String, String, String, String, GenderType, Long, Long, Boolean, String, List<String>, List<String>) -> Unit,
+    onSave: (String, String, String, String, GenderType, Long, Long, Boolean, String, List<String>, List<String>, List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("Bengaluru") }
-    var locality by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var gender by remember { mutableStateOf(GenderType.COLIVING) }
-    var rent by remember { mutableStateOf("12500") }
-    var deposit by remember { mutableStateOf("15000") }
-    var instantBooking by remember { mutableStateOf(true) }
-    var description by remember { mutableStateOf("") }
-    val selectedAmenities = remember { mutableStateListOf("High-Speed Wi-Fi", "Home-style Meals", "Housekeeping") }
-    val selectedImages = remember { mutableStateListOf("img_room_single", "img_common_lounge") }
+    val isEditing = existing != null
+    var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
+    var city by remember(existing?.id) { mutableStateOf(existing?.city ?: "Bengaluru") }
+    var locality by remember(existing?.id) { mutableStateOf(existing?.locality ?: "") }
+    var address by remember(existing?.id) { mutableStateOf(existing?.address ?: "") }
+    var gender by remember(existing?.id) { mutableStateOf(existing?.genderEnum ?: GenderType.COLIVING) }
+    var rent by remember(existing?.id) { mutableStateOf((existing?.monthlyRentStart ?: 12500L).toString()) }
+    var deposit by remember(existing?.id) { mutableStateOf((existing?.securityDeposit ?: 15000L).toString()) }
+    var instantBooking by remember(existing?.id) { mutableStateOf(existing?.instantBookingEnabled ?: true) }
+    var description by remember(existing?.id) { mutableStateOf(existing?.description ?: "") }
+
+    val selectedAmenities = remember(existing?.id) {
+        mutableStateListOf<String>().apply {
+            addAll(existing?.amenities?.ifEmpty { listOf("High-Speed Wi-Fi", "Home-style Meals", "Housekeeping") }
+                ?: listOf("High-Speed Wi-Fi", "Home-style Meals", "Housekeeping"))
+        }
+    }
+    val rulesList = remember(existing?.id) {
+        mutableStateListOf<String>().apply {
+            addAll(existing?.houseRules?.ifEmpty { PgCatalog.defaultHouseRules } ?: PgCatalog.defaultHouseRules)
+        }
+    }
+    var customRule by remember { mutableStateOf("") }
+    val selectedImages = remember(existing?.id) {
+        mutableStateListOf<String>().apply {
+            addAll(existing?.imageKeys?.ifEmpty { listOf("img_room_single", "img_common_lounge") }
+                ?: listOf("img_room_single", "img_common_lounge"))
+        }
+    }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5)
     ) { uris ->
         uris.forEach { uri ->
-            if (selectedImages.size < 10) selectedImages.add(0, uri.toString())
+            val str = uri.toString()
+            if (selectedImages.size < 8 && !selectedImages.contains(str)) {
+                selectedImages.add(0, str)
+            }
         }
     }
+
+    val parsedRent = rent.toLongOrNull() ?: 0L
+    val parsedDeposit = deposit.toLongOrNull() ?: -1L
+    val isFormValid = name.trim().length >= 2 &&
+        city.trim().length >= 2 &&
+        locality.trim().length >= 2 &&
+        address.trim().length >= 4 &&
+        parsedRent in 1000L..250000L &&
+        parsedDeposit in 0L..500000L &&
+        description.trim().length >= 5
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -575,76 +651,251 @@ private fun CreatePropertySheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
-                .padding(bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("Create PG Listing", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Basic Information", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("PG Name") }, placeholder = { Text("e.g. Skyline Elite Coliving") }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("City") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = locality, onValueChange = { locality = it }, label = { Text("Locality") }, modifier = Modifier.weight(1f))
-                }
-                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Full Address") }, modifier = Modifier.fillMaxWidth())
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isEditing) "Edit PG Listing" else "Create PG Listing",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                TextButton(onClick = onDismiss) { Text("Close") }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Room Configuration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("Gender Restriction", style = MaterialTheme.typography.labelMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Basic Information", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("PG Name") },
+                    placeholder = { Text("e.g. Skyline Elite Coliving") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = city,
+                        onValueChange = { city = it },
+                        label = { Text("City") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = locality,
+                        onValueChange = { locality = it },
+                        label = { Text("Locality") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    label = { Text("Full Street Address (min 4 chars)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Pricing & Category", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GenderType.entries.forEach { g ->
                         FilterChip(selected = gender == g, onClick = { gender = g }, label = { Text(g.label) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = rent, onValueChange = { rent = it }, label = { Text("Starting Rent (₹)") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(value = deposit, onValueChange = { deposit = it }, label = { Text("Standard Deposit (₹)") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(
+                        value = rent,
+                        onValueChange = { rent = it.filter(Char::isDigit) },
+                        label = { Text("Starting Rent (₹)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = deposit,
+                        onValueChange = { deposit = it.filter(Char::isDigit) },
+                        label = { Text("Deposit (₹)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(12.dp)).padding(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Instant Booking", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("No approval needed to lock beds", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = "Allow tenants to lock beds immediately",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 Switch(checked = instantBooking, onCheckedChange = { instantBooking = it })
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Media & Description", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Describe your PG") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Description", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Describe rooms, food & neighborhood (min 5 chars)") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Amenities (${selectedAmenities.size}/15)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PgCatalog.allAmenities.forEach { amenity ->
+                        val active = selectedAmenities.contains(amenity)
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                if (active) selectedAmenities.remove(amenity)
+                                else if (selectedAmenities.size < 15) selectedAmenities.add(amenity)
+                            },
+                            leadingIcon = if (active) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            label = { Text(amenity) }
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("House Rules", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                rulesList.forEachIndexed { idx, rule ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("• $rule", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        if (rulesList.size > 1) {
+                            IconButton(onClick = { rulesList.removeAt(idx) }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Filled.Close, contentDescription = "Remove rule", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = customRule,
+                        onValueChange = { customRule = it },
+                        label = { Text("Add custom house rule") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val clean = customRule.trim()
+                            if (clean.isNotEmpty() && rulesList.size < 15) {
+                                rulesList.add(clean)
+                                customRule = ""
+                            }
+                        },
+                        enabled = customRule.isNotBlank() && rulesList.size < 15
+                    ) {
+                        Text("Add")
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Photos (${selectedImages.size}/8)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(
                         onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        enabled = selectedImages.size < 8,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.size(64.dp)
+                        modifier = Modifier
+                            .size(64.dp)
+                            .testTag("pick_property_photos_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Pick property photos", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(selectedImages) { img ->
-                            PropertyCoverImage(img, "", modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                PropertyCoverImage(
+                                    imageKey = img,
+                                    contentDescription = "Property preview",
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                )
+                                if (selectedImages.size > 1) {
+                                    Surface(
+                                        onClick = { selectedImages.remove(img) },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Remove photo", modifier = Modifier.size(14.dp))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
+            if (!isFormValid) {
+                Text(
+                    text = "Fill PG name, city, locality, address (4+ chars), rent (₹1,000+), and description (5+ chars).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             Button(
-                onClick = { onCreate(name, city, locality, address, gender, rent.toLongOrNull() ?: 0, deposit.toLongOrNull() ?: 0, instantBooking, description, selectedAmenities.toList(), selectedImages.toList()) },
-                enabled = !actionBusy && name.isNotBlank() && description.length > 10,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                onClick = {
+                    onSave(
+                        name.trim(),
+                        city.trim(),
+                        locality.trim(),
+                        address.trim(),
+                        gender,
+                        parsedRent,
+                        parsedDeposit,
+                        instantBooking,
+                        description.trim(),
+                        selectedAmenities.toList(),
+                        rulesList.toList(),
+                        selectedImages.take(8).ifEmpty { listOf("img_room_single") }
+                    )
+                },
+                enabled = !actionBusy && isFormValid,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("save_property_button"),
                 shape = MaterialTheme.shapes.medium
             ) {
-                Text("Publish Property")
+                Text(if (isEditing) "Save Listing Changes" else "Publish Property")
             }
         }
     }
@@ -658,11 +909,26 @@ fun OwnerInventoryScreen(
     bedsState: UiState<List<Bed>>,
     actionBusy: Boolean,
     onBack: () -> Unit,
+    onUpdateProperty: (
+        name: String,
+        city: String,
+        locality: String,
+        address: String,
+        genderType: GenderType,
+        rent: Long,
+        deposit: Long,
+        instant: Boolean,
+        description: String,
+        amenities: List<String>,
+        rules: List<String>,
+        images: List<String>
+    ) -> Unit,
     onAddRoom: (String, String, SharingType, Long, Long) -> Unit,
     onUpdateBedStatus: (Bed, BedStatus) -> Unit
 ) {
     BackHandler(onBack = onBack)
     var showAddRoomDialog by remember { mutableStateOf(false) }
+    var showEditPropertySheet by remember { mutableStateOf(false) }
 
     val rooms = (roomsState as? UiState.Success)?.data.orEmpty()
     val beds = (bedsState as? UiState.Success)?.data.orEmpty()
@@ -670,24 +936,49 @@ fun OwnerInventoryScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Surface(tonalElevation = 2.dp, shadowElevation = 2.dp) {
+            Surface(
+                tonalElevation = 2.dp,
+                shadowElevation = 2.dp,
+                color = MaterialTheme.colorScheme.surface
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(property.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Live Bed Matrix", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "${property.locality}, ${property.city} • Tap bed to cycle status",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = { showEditPropertySheet = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("edit_property_button")
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Edit property details")
                     }
                     ApprovalStatusPill(property.approvalEnum)
+                    Spacer(Modifier.width(4.dp))
                 }
             }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddRoomDialog = true }, containerColor = MaterialTheme.colorScheme.primary) {
+            FloatingActionButton(
+                onClick = { showAddRoomDialog = true },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.testTag("add_room_fab")
+            ) {
                 Icon(Icons.Filled.Add, contentDescription = "Add room")
             }
         }
@@ -696,25 +987,43 @@ fun OwnerInventoryScreen(
             if (rooms.isEmpty()) {
                 PgEmptyState(
                     icon = Icons.Filled.MeetingRoom,
-                    title = "No rooms added",
+                    title = "No rooms added yet",
                     subtitle = "Define your rooms and sharing types to generate bookable bed units.",
                     primaryActionLabel = "Create First Room",
                     onPrimaryAction = { showAddRoomDialog = true }
                 )
             } else {
-                LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                     items(rooms, key = { it.id }) { room ->
                         val roomBeds = beds.filter { it.roomId == room.id }
                         PgCard {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column {
-                                        Text("Room ${room.roomNumber} (${room.sharingEnum.label})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        Text("${room.floor}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            text = "Room ${room.roomNumber} (${room.sharingEnum.label})",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "${room.floor} • Deposit ${PgFormatters.formatInr(room.securityDeposit)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
-                                    Text(PgFormatters.formatInr(room.monthlyRent), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "${PgFormatters.formatInr(room.monthlyRent)}/mo",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
                                     roomBeds.forEach { bed ->
                                         val color = when (bed.statusEnum) {
                                             BedStatus.AVAILABLE -> SageGreen
@@ -730,14 +1039,24 @@ fun OwnerInventoryScreen(
                                                 }
                                                 onUpdateBedStatus(bed, next)
                                             },
+                                            enabled = !actionBusy,
                                             shape = RoundedCornerShape(12.dp),
-                                            border = BorderStroke(1.dp, color.copy(alpha = 0.3f)),
-                                            color = color.copy(alpha = 0.05f)
+                                            border = BorderStroke(1.dp, color.copy(alpha = 0.7f)),
+                                            color = color.copy(alpha = 0.12f),
+                                            modifier = Modifier.testTag("owner_bed_chip_${bed.id}")
                                         ) {
-                                            Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
                                                 Icon(Icons.Default.Bed, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("${bed.bedCode}: ${bed.statusEnum.label}", style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    text = "${bed.bedCode}: ${bed.statusEnum.label}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = color,
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
                                         }
                                     }
@@ -750,30 +1069,75 @@ fun OwnerInventoryScreen(
         }
     }
 
+    if (showEditPropertySheet) {
+        PropertyEditorSheet(
+            existing = property,
+            actionBusy = actionBusy,
+            onSave = { n, c, l, a, g, r, d, inst, desc, am, rules, imgs ->
+                onUpdateProperty(n, c, l, a, g, r, d, inst, desc, am, rules, imgs)
+                showEditPropertySheet = false
+            },
+            onDismiss = { showEditPropertySheet = false }
+        )
+    }
+
     if (showAddRoomDialog) {
         var roomNumber by remember { mutableStateOf("") }
+        var floor by remember { mutableStateOf("1st Floor") }
         var sharing by remember { mutableStateOf(SharingType.TWIN) }
-        var rent by remember { mutableStateOf(property.monthlyRentStart.toString()) }
+        var rent by remember { mutableStateOf(property.monthlyRentStart.coerceAtLeast(1000L).toString()) }
+        val parsedRent = rent.toLongOrNull() ?: 0L
 
         AlertDialog(
             onDismissRequest = { showAddRoomDialog = false },
             title = { Text("New Room Configuration") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(value = roomNumber, onValueChange = { roomNumber = it }, label = { Text("Room Number") }, placeholder = { Text("e.g. 204") }, modifier = Modifier.fillMaxWidth())
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = roomNumber,
+                        onValueChange = { roomNumber = it },
+                        label = { Text("Room Number") },
+                        placeholder = { Text("e.g. 204") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = floor,
+                        onValueChange = { floor = it },
+                        label = { Text("Floor") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Text("Sharing Type", style = MaterialTheme.typography.labelMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SharingType.entries.forEach { st ->
                             FilterChip(selected = sharing == st, onClick = { sharing = st }, label = { Text(st.label) })
                         }
                     }
-                    OutlinedTextField(value = rent, onValueChange = { rent = it }, label = { Text("Rent per Bed (₹)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(
+                        value = rent,
+                        onValueChange = { rent = it.filter(Char::isDigit) },
+                        label = { Text("Rent per Bed (₹, min 1000)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {
-                Button(onClick = { onAddRoom(roomNumber, "1st Floor", sharing, rent.toLongOrNull() ?: 0, property.securityDeposit) }, enabled = roomNumber.isNotBlank()) {
+                Button(
+                    onClick = {
+                        onAddRoom(roomNumber.trim(), floor.trim().ifBlank { "1st Floor" }, sharing, parsedRent, property.securityDeposit)
+                        showAddRoomDialog = false
+                    },
+                    enabled = !actionBusy && roomNumber.trim().isNotEmpty() && parsedRent in 1000L..250000L,
+                    modifier = Modifier.testTag("confirm_add_room_button")
+                ) {
                     Text("Create Room")
                 }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddRoomDialog = false }) { Text("Cancel") }
             }
         )
     }

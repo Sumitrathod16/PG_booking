@@ -49,8 +49,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.model.AuthPortalType
 import com.example.data.model.Booking
 import com.example.data.model.Property
+import com.example.data.model.SignUpDraft
 import com.example.data.model.UserRole
 import com.example.data.repository.OwnerAndAdminRepository
 import com.example.data.repository.TenantRepository
@@ -78,6 +80,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -113,6 +116,8 @@ fun AppContent() {
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var pendingPortalType by remember { mutableStateOf(AuthPortalType.USER) }
+    var pendingSignUpDraft by remember { mutableStateOf<SignUpDraft?>(null) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -124,6 +129,7 @@ fun AppContent() {
 
     LaunchedEffect(Unit) {
         if (currentUser == null) {
+            delay(350L)
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -137,14 +143,28 @@ fun AppContent() {
     val user = currentUser
     if (user == null) {
         AuthScreen(
+            onPrepareAuth = { portal, draft ->
+                pendingPortalType = portal
+                pendingSignUpDraft = draft
+            },
             onAuthSuccess = { currentUser = Firebase.auth.currentUser }
         )
     } else {
         val uid = user.uid
+        val sessionPortal = remember(uid) { pendingPortalType }
+        val sessionDraft = remember(uid) { pendingSignUpDraft }
+        LaunchedEffect(uid) {
+            pendingPortalType = AuthPortalType.USER
+            pendingSignUpDraft = null
+        }
         key(uid) {
             PgMarketplaceRoot(
                 currentUserId = uid,
+                initialPortalType = sessionPortal,
+                initialSignUpDraft = sessionDraft,
                 onSignOut = {
+                    pendingPortalType = AuthPortalType.USER
+                    pendingSignUpDraft = null
                     signOut(credentialManager, scope) {
                         currentUser = null
                     }
@@ -157,6 +177,8 @@ fun AppContent() {
 @Composable
 fun PgMarketplaceRoot(
     currentUserId: String,
+    initialPortalType: AuthPortalType = AuthPortalType.USER,
+    initialSignUpDraft: SignUpDraft? = null,
     onSignOut: () -> Unit
 ) {
     val marketplaceVm: MarketplaceViewModel = viewModel(
@@ -168,7 +190,8 @@ fun PgMarketplaceRoot(
                 MarketplaceViewModel(
                     tenantRepo = TenantRepository(db),
                     ownerAdminRepo = OwnerAndAdminRepository(db),
-                    currentUserId = currentUserId
+                    currentUserId = currentUserId,
+                    initialSignUpDraft = initialSignUpDraft
                 )
             }
         }
@@ -190,6 +213,7 @@ fun PgMarketplaceRoot(
 
     val profileState by marketplaceVm.userProfileState.collectAsStateWithLifecycle()
     val isAdmin by marketplaceVm.isAdmin.collectAsStateWithLifecycle()
+    val adminCheckResult by marketplaceVm.adminCheckResult.collectAsStateWithLifecycle()
     val filter by marketplaceVm.filter.collectAsStateWithLifecycle()
     val propertiesState by marketplaceVm.filteredPropertiesState.collectAsStateWithLifecycle()
     val compareIds by marketplaceVm.comparePropertyIds.collectAsStateWithLifecycle()
@@ -236,7 +260,7 @@ fun PgMarketplaceRoot(
     }
 
     val userProfile = (profileState as? UiState.Success)?.data
-    val activeRole = userProfile?.roleEnum ?: UserRole.TENANT
+    val activeRole = userProfile?.roleEnum ?: initialSignUpDraft?.role ?: UserRole.TENANT
     val favoriteIds = ((favoritesState as? UiState.Success)?.data.orEmpty()).map { it.propertyId }.toSet()
     val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
     val unreadCount = notifications.count { !it.read }
@@ -247,8 +271,23 @@ fun PgMarketplaceRoot(
     var detailPropertyId by remember { mutableStateOf<String?>(null) }
     var inventoryProperty by remember { mutableStateOf<Property?>(null) }
     var showAdminConsole by remember { mutableStateOf(false) }
+    var handledInitialAdminRoute by remember(currentUserId) { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
     var checkoutBooking by remember { mutableStateOf<Booking?>(null) }
+
+    LaunchedEffect(adminCheckResult, initialPortalType) {
+        val resolvedAdmin = adminCheckResult ?: return@LaunchedEffect
+        if (!handledInitialAdminRoute && initialPortalType == AuthPortalType.ADMIN) {
+            handledInitialAdminRoute = true
+            if (resolvedAdmin) {
+                showAdminConsole = true
+            } else {
+                snackbarHostState.showSnackbar(
+                    "Signed in as User: this Google account is not an authorized Admin."
+                )
+            }
+        }
+    }
 
     // Keep live inventory property updated from ownerPropertiesState
     val liveInventoryProp = inventoryProperty?.let { target ->

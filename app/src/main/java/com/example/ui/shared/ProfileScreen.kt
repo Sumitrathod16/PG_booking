@@ -1,7 +1,7 @@
 package com.example.ui.shared
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AdminPanelSettings
@@ -25,18 +26,14 @@ import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -50,13 +47,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.ui.viewmodel.UiState
@@ -78,6 +75,7 @@ fun ProfileScreen(
 
     var showEditDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -86,16 +84,18 @@ fun ProfileScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         LazyColumn(
-            modifier = Modifier.widthIn(max = 700.dp).fillMaxSize(),
+            modifier = Modifier
+                .widthIn(max = 700.dp)
+                .fillMaxSize(),
             contentPadding = PaddingValues(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             // Header Section
             item {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 32.dp),
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(contentAlignment = Alignment.BottomEnd) {
@@ -107,49 +107,76 @@ fun ProfileScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.Person,
-                                    contentDescription = null,
+                                    contentDescription = "Profile avatar",
                                     modifier = Modifier.size(48.dp),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
-                        Surface(
+                        IconButton(
                             onClick = { showEditDialog = true },
-                            modifier = Modifier.size(32.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = Color.White,
-                            shadowElevation = 2.dp
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("edit_profile_button")
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Surface(
+                                modifier = Modifier.size(34.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                shadowElevation = 2.dp
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Edit profile",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
-                    
-                    Spacer(Modifier.height(16.dp))
+
+                    Spacer(Modifier.height(14.dp))
                     Text(
-                        profile?.displayName ?: "Guest User",
+                        text = profile?.displayName?.ifBlank { "PG Guest" } ?: "PG Guest",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        profile?.email ?: "user@example.com",
+                        text = profile?.email.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val meta = listOfNotNull(
+                        profile?.phone?.takeIf { it.isNotBlank() },
+                        profile?.city?.takeIf { it.isNotBlank() }
+                    ).joinToString(" • ")
+                    if (meta.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
 
             // Marketplace Role Toggle
             item {
                 Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                    Text("ACCOUNT MODE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.outline)
-                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "ACCOUNT MODE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -157,25 +184,27 @@ fun ProfileScreen(
                             val isSelected = currentRole == role
                             Surface(
                                 onClick = { onSwitchRole(role) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("role_toggle_${role.name}"),
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
                                 shadowElevation = if (isSelected) 2.dp else 0.dp
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    modifier = Modifier.padding(vertical = 12.dp),
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        if (role == UserRole.TENANT) Icons.Default.Person else Icons.Default.Apartment,
+                                        imageVector = if (role == UserRole.TENANT) Icons.Default.Person else Icons.Default.Apartment,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                         tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        role.label,
+                                        text = role.label,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -187,12 +216,17 @@ fun ProfileScreen(
                 }
             }
 
-            item { Spacer(Modifier.height(16.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
 
             // Settings List
             item {
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                    Text("SETTINGS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.outline)
+                    Text(
+                        text = "SETTINGS & SUPPORT",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -203,7 +237,8 @@ fun ProfileScreen(
                     title = "Notifications",
                     subtitle = if (unreadNotifications > 0) "$unreadNotifications unread alerts" else "Alerts & updates",
                     onClick = onOpenNotifications,
-                    badge = if (unreadNotifications > 0) unreadNotifications.toString() else null
+                    badge = if (unreadNotifications > 0) unreadNotifications.toString() else null,
+                    modifier = Modifier.testTag("profile_notifications_item")
                 )
             }
 
@@ -212,9 +247,10 @@ fun ProfileScreen(
                     ProfileOptionItem(
                         icon = Icons.Default.AdminPanelSettings,
                         title = "Admin Console",
-                        subtitle = "Global operations & approvals",
+                        subtitle = "Approvals, refunds, payouts & marketplace analytics",
                         onClick = onOpenAdminConsole,
-                        iconColor = MaterialTheme.colorScheme.primary
+                        iconColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("profile_admin_console_item")
                     )
                 }
             }
@@ -223,8 +259,9 @@ fun ProfileScreen(
                 ProfileOptionItem(
                     icon = Icons.Default.Security,
                     title = "Privacy & Safety",
-                    subtitle = "Manage your data",
-                    onClick = { /* Privacy details */ }
+                    subtitle = "Account security & data protection",
+                    onClick = { showPrivacyDialog = true },
+                    modifier = Modifier.testTag("profile_privacy_item")
                 )
             }
 
@@ -232,17 +269,9 @@ fun ProfileScreen(
                 ProfileOptionItem(
                     icon = Icons.Default.HelpOutline,
                     title = "Help & Support",
-                    subtitle = "Contact us & FAQs",
-                    onClick = { showSupportDialog = true }
-                )
-            }
-
-            item {
-                ProfileOptionItem(
-                    icon = Icons.Default.Settings,
-                    title = "Preferences",
-                    subtitle = "Theme & Language",
-                    onClick = { /* Settings */ }
+                    subtitle = "Booking rules, refunds & FAQs",
+                    onClick = { showSupportDialog = true },
+                    modifier = Modifier.testTag("profile_support_item")
                 )
             }
 
@@ -251,22 +280,25 @@ fun ProfileScreen(
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     OutlinedButton(
                         onClick = onSignOut,
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("sign_out_button"),
                         shape = MaterialTheme.shapes.medium,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f))
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(10.dp))
                         Text("Sign Out", fontWeight = FontWeight.Bold)
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
                     Text(
-                        "App Version 2.1.0-stable",
+                        text = "PG Booking v1.0",
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.fillMaxWidth(),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        color = MaterialTheme.colorScheme.outline
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -274,24 +306,56 @@ fun ProfileScreen(
     }
 
     if (showEditDialog) {
-        var name by remember { mutableStateOf(profile?.displayName ?: "") }
-        var phone by remember { mutableStateOf(profile?.phone ?: "") }
-        var city by remember { mutableStateOf(profile?.city ?: "") }
+        var name by remember(profile?.displayName) { mutableStateOf(profile?.displayName ?: "") }
+        var phone by remember(profile?.phone) { mutableStateOf(profile?.phone ?: "") }
+        var city by remember(profile?.city) { mutableStateOf(profile?.city ?: "") }
 
         AlertDialog(
             onDismissRequest = { showEditDialog = false },
             title = { Text("Update Profile") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name") }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number") }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
-                    OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("City") }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Full Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium
+                    )
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        label = { Text("Phone Number") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                    )
+                    OutlinedTextField(
+                        value = city,
+                        onValueChange = { city = it },
+                        label = { Text("Preferred City") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium
+                    )
                 }
             },
             confirmButton = {
-                Button(onClick = { onUpdateProfile(name, phone, city); showEditDialog = false }, enabled = name.isNotBlank()) {
+                Button(
+                    onClick = {
+                        onUpdateProfile(name.trim(), phone.trim().ifBlank { null }, city.trim().ifBlank { null })
+                        showEditDialog = false
+                    },
+                    enabled = name.trim().isNotEmpty(),
+                    modifier = Modifier.testTag("save_profile_button")
+                ) {
                     Text("Save Changes")
                 }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDialog = false }) { Text("Cancel") }
             }
         )
     }
@@ -302,13 +366,31 @@ fun ProfileScreen(
             title = { Text("Support & FAQs") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SupportItem("Booking Holds", "Beds are held for 15 minutes after approval to allow payment completion.")
-                    SupportItem("Security Deposit", "Deposits are refundable per the agreement with the property owner.")
-                    SupportItem("Owner Payouts", "Settlements are processed via UPI within 24-48 hours of request.")
+                    SupportItem("Booking Holds", "Beds are locked for 15 minutes during instant or approved checkout to prevent double booking.")
+                    SupportItem("Refunds & Cancellations", "Confirmed bookings support cancellation refund requests from My Bookings, reviewed by Admin.")
+                    SupportItem("Guided Visits", "Book an on-site PG tour before paying directly from any property listing page.")
+                    SupportItem("Owner Payouts", "Verified owners can withdraw unsettled net earnings directly to their registered UPI ID.")
                 }
             },
             confirmButton = {
                 Button(onClick = { showSupportDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = { Text("Privacy & Safety") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SupportItem("Google Authentication", "Your account is protected by Google Sign-In and Firebase security rules.")
+                    SupportItem("Private Booking Records", "Only you, the respective PG owner, and verified platform administrators can view your bookings and visit requests.")
+                    SupportItem("Editable Profile", "Use the edit icon on your profile avatar anytime to update your display name, phone, or city.")
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showPrivacyDialog = false }) { Text("Got It") }
             }
         )
     }
@@ -320,20 +402,23 @@ private fun ProfileOptionItem(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     iconColor: Color = MaterialTheme.colorScheme.onSurface,
     badge: String? = null
 ) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         color = Color.Transparent
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), CircleShape),
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(20.dp))
@@ -345,10 +430,20 @@ private fun ProfileOptionItem(
             }
             if (badge != null) {
                 Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
-                    Text(badge, color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                    Text(
+                        text = badge,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
                 }
             } else {
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(20.dp))
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
@@ -356,7 +451,7 @@ private fun ProfileOptionItem(
 
 @Composable
 private fun SupportItem(title: String, desc: String) {
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

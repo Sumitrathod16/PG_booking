@@ -16,6 +16,95 @@ enum class UserRole(val label: String) {
     OWNER("Owner")
 }
 
+enum class AuthPortalType(val label: String) {
+    USER("User Portal"),
+    ADMIN("Admin Portal")
+}
+
+enum class AuthTab(val label: String) {
+    LOGIN("Log In"),
+    SIGN_UP("Sign Up")
+}
+
+enum class AuthStep {
+    IDENTIFY,
+    VERIFY
+}
+
+object AuthInputValidator {
+    private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+    private val E164_REGEX = Regex("^\\+[1-9][0-9]{7,14}$")
+
+    fun isValidEmail(raw: String): Boolean {
+        val clean = raw.trim()
+        return clean.length in 3..160 && EMAIL_REGEX.matches(clean)
+    }
+
+    fun normalizeE164Phone(raw: String, defaultCountryCode: String = "+91"): String? {
+        val stripped = raw.trim().replace(Regex("[\\s\\-().]"), "")
+        if (stripped.isEmpty()) return null
+        val candidate = when {
+            stripped.startsWith("+") -> stripped
+            stripped.startsWith("00") && stripped.length > 2 -> "+${stripped.drop(2)}"
+            stripped.length == 10 && stripped.all(Char::isDigit) -> "$defaultCountryCode$stripped"
+            stripped.length == 11 && stripped.startsWith("0") && stripped.drop(1).all(Char::isDigit) ->
+                "$defaultCountryCode${stripped.drop(1)}"
+            else -> return null
+        }
+        return if (candidate.length <= 20 && E164_REGEX.matches(candidate)) candidate else null
+    }
+}
+
+data class SignUpDraft(
+    val displayName: String = "",
+    val email: String? = null,
+    val role: UserRole = UserRole.TENANT,
+    val phone: String? = null,
+    val city: String? = null,
+    val businessName: String? = null,
+    val upiId: String? = null,
+    val isSignUp: Boolean = true
+) {
+    val trimmedName: String get() = displayName.trim().take(80)
+    val trimmedEmail: String? get() = email?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
+    val trimmedPhone: String? get() = phone?.trim()?.takeIf { it.isNotEmpty() }?.take(20)
+    val trimmedCity: String? get() = city?.trim()?.takeIf { it.isNotEmpty() }?.take(60)
+    val trimmedBusinessName: String? get() = businessName?.trim()?.takeIf { it.isNotEmpty() }?.take(100)
+    val trimmedUpiId: String? get() = upiId?.trim()?.takeIf { it.isNotEmpty() }?.take(80)
+
+    fun validationError(): String? {
+        val e = trimmedEmail
+        if (e == null || !AuthInputValidator.isValidEmail(e)) {
+            return "Please enter a valid email address."
+        }
+        if (isSignUp && trimmedName.isEmpty()) return "Please enter your full name."
+        val rawPhone = trimmedPhone
+        if (rawPhone != null && AuthInputValidator.normalizeE164Phone(rawPhone) == null) {
+            return "Enter a valid 10-digit mobile number or E.164 format (e.g., +91 9876543210)."
+        }
+        if (isSignUp && role == UserRole.OWNER) {
+            val hasAnyKyc = trimmedBusinessName != null || trimmedUpiId != null
+            if (hasAnyKyc) {
+                if ((trimmedBusinessName?.length ?: 0) < 2) return "PG / Business name must be at least 2 characters."
+                if ((trimmedPhone?.length ?: 0) < 6) return "Enter a valid contact phone (at least 6 digits) for Owner KYC."
+                if ((trimmedCity?.length ?: 0) < 2) return "Please specify your PG city for Owner KYC."
+                if ((trimmedUpiId?.length ?: 0) < 3) return "Enter a valid UPI ID (at least 3 characters) for Owner KYC."
+            }
+        }
+        return null
+    }
+
+    fun isValidUserSignUp(): Boolean = validationError() == null
+
+    fun hasCompleteOwnerKyc(): Boolean =
+        isSignUp &&
+            role == UserRole.OWNER &&
+            (trimmedBusinessName?.length ?: 0) >= 2 &&
+            (trimmedPhone?.length ?: 0) >= 6 &&
+            (trimmedCity?.length ?: 0) >= 2 &&
+            (trimmedUpiId?.length ?: 0) >= 3
+}
+
 enum class GenderType(val label: String) {
     BOYS("Boys"),
     GIRLS("Girls"),
@@ -225,7 +314,7 @@ data class Bed(
             BedStatus.AVAILABLE -> true
             BedStatus.RESERVED -> {
                 val exp = reservationExpiresAt?.toDate()?.time ?: 0L
-                exp < nowMillis
+                exp in 1L until nowMillis
             }
             BedStatus.OCCUPIED, BedStatus.MAINTENANCE -> false
         }

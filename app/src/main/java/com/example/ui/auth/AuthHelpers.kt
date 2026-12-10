@@ -62,6 +62,10 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
+    if (clientId.isBlank() || clientId == "YOUR_CLIENT_ID_HERE") {
+        onUnauthenticated()
+        return
+    }
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
@@ -102,6 +106,10 @@ fun onGoogleSignInClicked(
         onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
         return
     }
+    if (clientId.isBlank() || clientId == "YOUR_CLIENT_ID_HERE") {
+        onAuthError("Google Sign-In client ID is not configured.")
+        return
+    }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
@@ -133,7 +141,11 @@ fun onGoogleSignInClicked(
 fun GoogleSignInButton(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    buttonText: String = "Sign in with Google",
+    enabled: Boolean = true,
+    testTagName: String = "google_sign_in_button",
+    onBeforeClick: () -> Boolean = { true }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -142,6 +154,7 @@ fun GoogleSignInButton(
 
     Button(
         onClick = {
+            if (!onBeforeClick()) return@Button
             isLoading = true
             onGoogleSignInClicked(
                 context = context,
@@ -158,11 +171,11 @@ fun GoogleSignInButton(
                 onAuthCancelled = { isLoading = false }
             )
         },
-        enabled = !isLoading,
+        enabled = enabled && !isLoading,
         modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
-            .testTag("google_sign_in_button"),
+            .testTag(testTagName),
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
@@ -183,7 +196,7 @@ fun GoogleSignInButton(
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "Sign in with Google",
+                text = buttonText,
                 style = MaterialTheme.typography.labelLarge
             )
         }

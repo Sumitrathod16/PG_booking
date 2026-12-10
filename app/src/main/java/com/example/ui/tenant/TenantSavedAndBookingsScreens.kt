@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
@@ -183,11 +184,11 @@ fun TenantBookingsScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
             )
 
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp),
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("All", "Pending/Pay", "Confirmed", "Visits").forEach { tab ->
+                items(listOf("All", "Pending/Pay", "Confirmed", "Visits")) { tab ->
                     FilterChip(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
