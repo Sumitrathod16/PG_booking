@@ -146,9 +146,12 @@ data class Property(
     val city: String = "",
     val locality: String = "",
     val address: String = "",
+    val lat: Double = 0.0,
+    val lng: Double = 0.0,
     val genderType: String = GenderType.COLIVING.name,
     val monthlyRentStart: Long = 0L,
     val securityDeposit: Long = 0L,
+    val noticePeriodDays: Int = 30,
     val instantBookingEnabled: Boolean = true,
     val description: String = "",
     val amenities: List<String> = emptyList(),
@@ -159,6 +162,7 @@ data class Property(
     val totalBeds: Long = 0L,
     val availableBeds: Long = 0L,
     val approvalStatus: String = ApprovalStatus.PENDING_REVIEW.name,
+    val nearbyHighlights: Map<String, String> = emptyMap(), // e.g. "Metro" to "500m"
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -212,7 +216,7 @@ data class Bed(
             BedStatus.AVAILABLE -> true
             BedStatus.RESERVED -> {
                 val exp = reservationExpiresAt?.toDate()?.time ?: 0L
-                exp in 1..nowMillis
+                exp < nowMillis
             }
             BedStatus.OCCUPIED, BedStatus.MAINTENANCE -> false
         }
