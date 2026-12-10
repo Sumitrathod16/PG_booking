@@ -39,11 +39,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ApprovalStatus
 import com.example.data.model.Booking
+import com.example.data.model.BookingStatus
 import com.example.data.model.OwnerProfile
 import com.example.data.model.OwnerVerificationStatus
 import com.example.data.model.Payment
@@ -57,6 +59,11 @@ import com.example.ui.shared.BookingStatusPill
 import com.example.ui.shared.OwnerVerificationPill
 import com.example.ui.shared.PayoutStatusPill
 import com.example.ui.shared.PgCard
+import com.example.ui.shared.StatusPill
+import com.example.ui.theme.AmberContainer
+import com.example.ui.theme.AmberGold
+import com.example.ui.theme.SageGreen
+import com.example.ui.theme.SageGreenContainer
 import com.example.ui.viewmodel.UiState
 
 @Composable
@@ -72,6 +79,7 @@ fun AdminConsoleScreen(
     onVerifyOwner: (String, OwnerVerificationStatus) -> Unit,
     onUpdatePropertyApproval: (Property, ApprovalStatus) -> Unit,
     onSettlePayout: (PayoutRecord, String) -> Unit,
+    onProcessRefund: (Booking) -> Unit,
     onUpdateConfig: (Long, Long) -> Unit,
     onSeedDemoCatalog: () -> Unit
 ) {
@@ -140,8 +148,10 @@ fun AdminConsoleScreen(
                     2 -> AdminPayoutsAndMonitorTab(
                         payouts = payouts,
                         bookings = bookings,
+                        payments = payments,
                         actionBusy = actionBusy,
-                        onSettlePayout = onSettlePayout
+                        onSettlePayout = onSettlePayout,
+                        onProcessRefund = onProcessRefund
                     )
                 }
             }
@@ -163,9 +173,16 @@ private fun AdminOverviewTab(
     var commissionPct by remember(config.commissionPercent) { mutableStateOf(config.commissionPercent.toString()) }
     var reserveMins by remember(config.reservationMinutes) { mutableStateOf(config.reservationMinutes.toString()) }
 
-    val gmv = payments.sumOf { it.amount }
+    val verifiedGmv = payments.filter { it.verificationStatus == "VERIFIED" }.sumOf { it.amount }
+    val refundedAmount = payments.filter { it.verificationStatus == "REFUNDED" }.sumOf { it.amount }
     val pendingProps = properties.count { it.approvalEnum == ApprovalStatus.PENDING_REVIEW }
     val pendingOwners = owners.count { it.statusEnum == OwnerVerificationStatus.PENDING }
+    val pendingRefunds = bookings.count { it.statusEnum == BookingStatus.REFUND_REQUESTED }
+    val totalBeds = properties.sumOf { it.totalBeds }
+    val availableBeds = properties.sumOf { it.availableBeds }
+    val occupiedBeds = (totalBeds - availableBeds).coerceAtLeast(0L)
+    val occupancyPct = if (totalBeds > 0L) ((occupiedBeds * 100L) / totalBeds).toInt() else 0
+    val cityCounts = properties.groupBy { it.city.ifBlank { "Other" } }.mapValues { it.value.size }.toList().sortedByDescending { it.second }
 
     LazyColumn(
         contentPadding = PaddingValues(20.dp),
@@ -173,14 +190,43 @@ private fun AdminOverviewTab(
     ) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                AdminStatCard("Total GMV", PgFormatters.formatInr(gmv), Modifier.weight(1f))
-                AdminStatCard("Total Bookings", "${bookings.size}", Modifier.weight(1f))
+                AdminStatCard("Net GMV", PgFormatters.formatInr(verifiedGmv), Modifier.weight(1f))
+                AdminStatCard("Occupancy", "$occupancyPct% ($occupiedBeds/$totalBeds)", Modifier.weight(1f))
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                AdminStatCard("Pending Owners", "$pendingOwners", Modifier.weight(1f))
-                AdminStatCard("Pending Listings", "$pendingProps", Modifier.weight(1f))
+                AdminStatCard("Pending Owners / PGs", "$pendingOwners / $pendingProps", Modifier.weight(1f))
+                AdminStatCard("Refund Queue", "$pendingRefunds open", Modifier.weight(1f))
+            }
+        }
+
+        item {
+            PgCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Marketplace Analytics", style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Approved Listings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${properties.count { it.approvalEnum == ApprovalStatus.APPROVED }} / ${properties.size}", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Verified Owners", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${owners.count { it.statusEnum == OwnerVerificationStatus.VERIFIED }} / ${owners.size}", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Refunded Volume", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(PgFormatters.formatInr(refundedAmount), style = MaterialTheme.typography.titleSmall)
+                    }
+                    if (cityCounts.isNotEmpty()) {
+                        Text("City Coverage", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                        cityCounts.take(5).forEach { (city, count) ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(city, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("$count PGs", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -328,14 +374,61 @@ private fun AdminApprovalsTab(
 private fun AdminPayoutsAndMonitorTab(
     payouts: List<PayoutRecord>,
     bookings: List<Booking>,
+    payments: List<Payment>,
     actionBusy: Boolean,
-    onSettlePayout: (PayoutRecord, String) -> Unit
+    onSettlePayout: (PayoutRecord, String) -> Unit,
+    onProcessRefund: (Booking) -> Unit
 ) {
+    val refundRequests = bookings.filter { it.statusEnum == BookingStatus.REFUND_REQUESTED }
+
     LazyColumn(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            Text("Refund Requests Queue (${refundRequests.size})", style = MaterialTheme.typography.titleMedium)
+        }
+        if (refundRequests.isEmpty()) {
+            item {
+                PgCard {
+                    Text(
+                        text = "No pending tenant refund requests.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+        } else {
+            items(refundRequests, key = { "refund_${it.id}" }) { req ->
+                PgCard {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("${req.propertyName} • Bed ${req.bedCode}", style = MaterialTheme.typography.titleSmall)
+                            BookingStatusPill(req.statusEnum)
+                        }
+                        Text(
+                            text = "Tenant: ${req.tenantName} • Refund ${PgFormatters.formatInr(req.totalAmount)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        req.refundReason?.let { reason ->
+                            Text("Reason: $reason", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Button(
+                            onClick = { onProcessRefund(req) },
+                            enabled = !actionBusy,
+                            modifier = Modifier.fillMaxWidth().testTag("admin_refund_${req.id}")
+                        ) {
+                            Text("Approve Refund & Release Bed")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(6.dp))
             Text("Owner Payout Requests (${payouts.size})", style = MaterialTheme.typography.titleMedium)
         }
         items(payouts, key = { it.id }) { payout ->
@@ -355,6 +448,35 @@ private fun AdminPayoutsAndMonitorTab(
                             Text("Mark Settled & Notify Owner")
                         }
                     }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(6.dp))
+            Text("Payment Ledger (${payments.size})", style = MaterialTheme.typography.titleMedium)
+        }
+        items(payments.take(20), key = { "pay_${it.id}" }) { pay ->
+            PgCard {
+                Row(
+                    modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${PgFormatters.formatInr(pay.amount)} • ${pay.method}", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = pay.razorpayPaymentId,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    val refunded = pay.verificationStatus == "REFUNDED"
+                    StatusPill(
+                        text = pay.verificationStatus,
+                        containerColor = if (refunded) AmberContainer else SageGreenContainer,
+                        contentColor = if (refunded) AmberGold else SageGreen
+                    )
                 }
             }
         }

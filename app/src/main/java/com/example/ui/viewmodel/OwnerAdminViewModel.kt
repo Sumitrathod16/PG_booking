@@ -16,6 +16,7 @@ import com.example.data.model.PlatformConfig
 import com.example.data.model.Property
 import com.example.data.model.Room
 import com.example.data.model.SharingType
+import com.example.data.model.VisitRequest
 import com.example.data.repository.OwnerAndAdminRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -75,6 +76,11 @@ class OwnerAdminViewModel(
     val ownerBookingsState: StateFlow<UiState<List<Booking>>> =
         repo.observeOwnerBookings(currentUserId)
             .asUiState(TAG, "Failed to load owner bookings")
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val ownerVisitsState: StateFlow<UiState<List<VisitRequest>>> =
+        repo.observeOwnerVisits(currentUserId)
+            .asUiState(TAG, "Failed to load visit requests")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
     val ownerCommissionsState: StateFlow<UiState<List<CommissionRecord>>> =
@@ -169,6 +175,34 @@ class OwnerAdminViewModel(
         }
     }
 
+    fun updateProperty(
+        property: Property,
+        name: String,
+        city: String,
+        locality: String,
+        address: String,
+        genderType: GenderType,
+        monthlyRentStart: Long,
+        securityDeposit: Long,
+        instantBookingEnabled: Boolean,
+        description: String,
+        amenities: List<String>,
+        houseRules: List<String>,
+        imageKeys: List<String>
+    ) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            repo.updateProperty(
+                property, name, city, locality, address, genderType,
+                monthlyRentStart, securityDeposit, instantBookingEnabled,
+                description, amenities, houseRules, imageKeys
+            )
+                .onSuccess { _events.tryEmit("Listing details updated!") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to update property") }
+            _actionBusy.value = false
+        }
+    }
+
     fun addRoomWithBeds(
         property: Property,
         roomNumber: String,
@@ -204,6 +238,18 @@ class OwnerAdminViewModel(
                     _events.tryEmit(if (approve) "Booking approved & bed locked for tenant!" else "Booking rejected")
                 }
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "Action failed") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun processVisitRequest(visit: VisitRequest, confirm: Boolean) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            repo.processVisitRequest(visit, confirm)
+                .onSuccess {
+                    _events.tryEmit(if (confirm) "Visit confirmed & tenant notified!" else "Visit request declined")
+                }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Could not update visit request") }
             _actionBusy.value = false
         }
     }
@@ -244,6 +290,16 @@ class OwnerAdminViewModel(
             repo.settlePayout(payout, referenceNote)
                 .onSuccess { _events.tryEmit("Payout settled!") }
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "Settlement failed") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun processAdminRefund(booking: Booking) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            repo.processAdminRefund(booking)
+                .onSuccess { _events.tryEmit("Refund processed & bed released!") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Refund processing failed") }
             _actionBusy.value = false
         }
     }

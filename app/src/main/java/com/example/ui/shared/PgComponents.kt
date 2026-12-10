@@ -68,6 +68,7 @@ import com.example.data.model.OwnerVerificationStatus
 import com.example.data.model.PayoutStatus
 import com.example.data.model.PgCatalog
 import com.example.data.model.PgFormatters
+import com.example.data.model.VisitStatus
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.RoseAlert
@@ -175,13 +176,25 @@ fun AmenityTag(amenity: String, modifier: Modifier = Modifier) {
 @Composable
 fun BookingStatusPill(status: BookingStatus) {
     val (bg, fg) = when (status) {
-        BookingStatus.CONFIRMED -> SageGreenContainer to SageGreen
+        BookingStatus.CONFIRMED,
+        BookingStatus.REFUNDED -> SageGreenContainer to SageGreen
         BookingStatus.APPROVED_AWAITING_PAYMENT,
         BookingStatus.AWAITING_PAYMENT,
-        BookingStatus.PENDING_APPROVAL -> AmberContainer to AmberGold
+        BookingStatus.PENDING_APPROVAL,
+        BookingStatus.REFUND_REQUESTED -> AmberContainer to AmberGold
         BookingStatus.REJECTED,
         BookingStatus.CANCELLED,
         BookingStatus.EXPIRED -> RoseContainer to RoseAlert
+    }
+    StatusPill(text = status.label, containerColor = bg, contentColor = fg)
+}
+
+@Composable
+fun VisitStatusPill(status: VisitStatus) {
+    val (bg, fg) = when (status) {
+        VisitStatus.CONFIRMED -> SageGreenContainer to SageGreen
+        VisitStatus.REQUESTED -> AmberContainer to AmberGold
+        VisitStatus.DECLINED, VisitStatus.CANCELLED -> RoseContainer to RoseAlert
     }
     StatusPill(text = status.label, containerColor = bg, contentColor = fg)
 }

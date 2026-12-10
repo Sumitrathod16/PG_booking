@@ -18,12 +18,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,9 +36,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,12 +59,15 @@ import com.example.data.model.BookingStatus
 import com.example.data.model.FavoriteProperty
 import com.example.data.model.PgFormatters
 import com.example.data.model.Property
+import com.example.data.model.VisitRequest
+import com.example.data.model.VisitStatus
 import com.example.ui.shared.BookingReceiptDialog
 import com.example.ui.shared.BookingStatusPill
 import com.example.ui.shared.PgCard
 import com.example.ui.shared.PgEmptyState
 import com.example.ui.shared.PgErrorBanner
 import com.example.ui.shared.PropertyCoverImage
+import com.example.ui.shared.VisitStatusPill
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberGold
 import com.example.ui.viewmodel.UiState
@@ -150,14 +157,18 @@ fun TenantSavedScreen(
 @Composable
 fun TenantBookingsScreen(
     bookingsState: UiState<List<Booking>>,
+    visitsState: UiState<List<VisitRequest>>,
     actionBusy: Boolean,
     onPayNow: (Booking) -> Unit,
     onCancelBooking: (Booking, Boolean) -> Unit,
+    onRequestRefund: (Booking, String) -> Unit,
+    onCancelVisit: (String) -> Unit,
     onExploreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableStateOf("All") }
     var receiptBooking by remember { mutableStateOf<Booking?>(null) }
+    var refundBooking by remember { mutableStateOf<Booking?>(null) }
 
     Column(
         modifier = modifier
@@ -176,7 +187,7 @@ fun TenantBookingsScreen(
                 modifier = Modifier.padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("All", "Pending/Pay", "Confirmed").forEach { tab ->
+                listOf("All", "Pending/Pay", "Confirmed", "Visits").forEach { tab ->
                     FilterChip(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
@@ -187,7 +198,74 @@ fun TenantBookingsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            when (bookingsState) {
+            if (selectedTab == "Visits") {
+                when (visitsState) {
+                    is UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    is UiState.Error -> PgErrorBanner(visitsState.message)
+                    is UiState.Success -> {
+                        if (visitsState.data.isEmpty()) {
+                            PgEmptyState(
+                                icon = Icons.Filled.CalendarMonth,
+                                title = "No scheduled visits yet",
+                                subtitle = "Open any PG listing and tap 'Schedule a Guided Visit' to book an on-site tour.",
+                                primaryActionLabel = "Browse PGs",
+                                onPrimaryAction = onExploreClick
+                            )
+                        } else {
+                            LazyColumn(
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(visitsState.data, key = { it.id }) { visit ->
+                                    PgCard {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                VisitStatusPill(visit.statusEnum)
+                                                Text(
+                                                    text = visit.visitDate,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(visit.propertyName, style = MaterialTheme.typography.titleMedium)
+                                            Text(
+                                                text = "${visit.locality}, ${visit.city} • ${visit.timeSlot}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            visit.note?.let {
+                                                Text(
+                                                    text = "Note: $it",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (visit.statusEnum == VisitStatus.REQUESTED || visit.statusEnum == VisitStatus.CONFIRMED) {
+                                                OutlinedButton(
+                                                    onClick = { onCancelVisit(visit.id) },
+                                                    enabled = !actionBusy,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text("Cancel Visit")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else when (bookingsState) {
                 is UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -321,13 +399,36 @@ fun TenantBookingsScreen(
                                                 Text("Withdraw Request")
                                             }
                                         } else if (booking.statusEnum == BookingStatus.CONFIRMED) {
-                                            OutlinedButton(
-                                                onClick = { receiptBooking = booking },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("View Verified Receipt")
+                                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                OutlinedButton(
+                                                    onClick = { receiptBooking = booking },
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Receipt")
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { refundBooking = booking },
+                                                    enabled = !actionBusy,
+                                                    modifier = Modifier.weight(1f).testTag("request_refund_${booking.id}")
+                                                ) {
+                                                    Text("Request Refund")
+                                                }
+                                            }
+                                        } else if (booking.statusEnum == BookingStatus.REFUND_REQUESTED || booking.statusEnum == BookingStatus.REFUNDED) {
+                                            booking.refundReason?.let { reason ->
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                                    shape = MaterialTheme.shapes.small,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        text = "Refund reason: $reason",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        modifier = Modifier.padding(10.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -342,6 +443,45 @@ fun TenantBookingsScreen(
 
     receiptBooking?.let { booking ->
         BookingReceiptDialog(booking = booking, onDismiss = { receiptBooking = null })
+    }
+
+    refundBooking?.let { target ->
+        var reason by remember(target.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { refundBooking = null },
+            title = { Text("Request Cancellation & Refund") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Admin will review your cancellation for ${target.propertyName} (Bed ${target.bedCode}) and process a full ${PgFormatters.formatInr(target.totalAmount)} refund.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = reason,
+                        onValueChange = { reason = it },
+                        label = { Text("Reason for cancellation") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRequestRefund(target, reason)
+                        refundBooking = null
+                    },
+                    enabled = !actionBusy && reason.trim().length >= 4,
+                    modifier = Modifier.testTag("submit_refund_button")
+                ) {
+                    Text("Submit Request")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { refundBooking = null }) { Text("Keep Booking") }
+            }
+        )
     }
 }
 

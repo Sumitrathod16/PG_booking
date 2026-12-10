@@ -537,3 +537,165 @@ test("Admin batched starter seeding and tenant booking cancellation work end-to-
   await assertSucceeds(cancelBatch.commit());
 });
 
+test("Confirmed booking refund request, admin refund settlement, and scheduled visits work with strict permissions", async () => {
+  const tenantADb = testEnv.authenticatedContext(TENANT_A).firestore();
+  const tenantBDb = testEnv.authenticatedContext(TENANT_B).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const now = pastDate(5000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("properties").doc("prop_ref_1").set({
+      ownerId: OWNER_UID,
+      ownerName: "Urban Nest",
+      name: "HSR Courtyard",
+      city: "Bengaluru",
+      locality: "HSR Layout",
+      address: "27th Main",
+      genderType: "COLIVING",
+      monthlyRentStart: 13000,
+      securityDeposit: 13000,
+      instantBookingEnabled: true,
+      description: "Clean modern PG in HSR Layout.",
+      amenities: ["High-Speed Wi-Fi"],
+      houseRules: ["Quiet hours"],
+      imageKeys: ["img_room_single"],
+      rating: 4.7,
+      reviewCount: 4,
+      totalBeds: 1,
+      availableBeds: 0,
+      approvalStatus: "APPROVED",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("properties").doc("prop_ref_1").collection("beds").doc("bed_ref_1").set({
+      propertyId: "prop_ref_1",
+      roomId: "room_ref_1",
+      ownerId: OWNER_UID,
+      bedCode: "B1",
+      roomNumber: "101",
+      sharingType: "SINGLE",
+      monthlyRent: 13000,
+      securityDeposit: 13000,
+      status: "OCCUPIED",
+      propertyPublished: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("bookings").doc("book_conf_1").set({
+      propertyId: "prop_ref_1",
+      propertyName: "HSR Courtyard",
+      city: "Bengaluru",
+      locality: "HSR Layout",
+      roomId: "room_ref_1",
+      roomNumber: "101",
+      bedId: "bed_ref_1",
+      bedCode: "B1",
+      tenantId: TENANT_A,
+      tenantName: "Aarav",
+      ownerId: OWNER_UID,
+      bookingType: "INSTANT",
+      status: "CONFIRMED",
+      moveInDate: "01 Dec 2026",
+      monthlyRent: 13000,
+      securityDeposit: 13000,
+      totalAmount: 26000,
+      commissionAmount: 2600,
+      paymentId: "pay_conf_1",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("payments").doc("pay_conf_1").set({
+      bookingId: "book_conf_1",
+      propertyId: "prop_ref_1",
+      tenantId: TENANT_A,
+      ownerId: OWNER_UID,
+      amount: 26000,
+      method: "UPI",
+      razorpayOrderId: "order_1234",
+      razorpayPaymentId: "pay_1234",
+      verificationStatus: "VERIFIED",
+      createdAt: now,
+    });
+  });
+
+  // Tenant B cannot request refund on Tenant A's booking
+  await assertFails(
+    tenantBDb.collection("bookings").doc("book_conf_1").update({
+      status: "REFUND_REQUESTED",
+      refundReason: "Hijack",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Tenant A requests refund on CONFIRMED booking
+  await assertSucceeds(
+    tenantADb.collection("bookings").doc("book_conf_1").update({
+      status: "REFUND_REQUESTED",
+      refundReason: "Work relocation to Mumbai",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Tenant A cannot self-approve refund
+  await assertFails(
+    tenantADb.collection("bookings").doc("book_conf_1").update({
+      status: "REFUNDED",
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Admin processes refund and releases bed
+  const refundBatch = adminDb.batch();
+  refundBatch.update(adminDb.collection("bookings").doc("book_conf_1"), {
+    status: "REFUNDED",
+    updatedAt: pastDate(200),
+  });
+  refundBatch.update(adminDb.collection("payments").doc("pay_conf_1"), {
+    verificationStatus: "REFUNDED",
+  });
+  refundBatch.update(adminDb.collection("properties").doc("prop_ref_1").collection("beds").doc("bed_ref_1"), {
+    status: "AVAILABLE",
+    reservedByUserId: null,
+    reservationExpiresAt: null,
+    updatedAt: pastDate(200),
+  });
+  refundBatch.update(adminDb.collection("properties").doc("prop_ref_1"), {
+    availableBeds: 1,
+    updatedAt: pastDate(200),
+  });
+  await assertSucceeds(refundBatch.commit());
+
+  // Scheduled Visit workflow
+  await assertSucceeds(
+    tenantADb.collection("visitRequests").doc("visit_1").set({
+      propertyId: "prop_ref_1",
+      propertyName: "HSR Courtyard",
+      city: "Bengaluru",
+      locality: "HSR Layout",
+      tenantId: TENANT_A,
+      tenantName: "Aarav",
+      ownerId: OWNER_UID,
+      visitDate: "25 Nov 2026",
+      timeSlot: "05:00 PM - 07:00 PM",
+      note: "Would like to see single room lighting",
+      status: "REQUESTED",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Tenant B cannot read Tenant A's visit request
+  await assertFails(tenantBDb.collection("visitRequests").doc("visit_1").get());
+
+  // Owner confirms visit request
+  await assertSucceeds(
+    ownerDb.collection("visitRequests").doc("visit_1").update({
+      status: "CONFIRMED",
+      updatedAt: pastDate(200),
+    })
+  );
+});
+
+

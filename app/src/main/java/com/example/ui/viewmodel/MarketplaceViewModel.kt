@@ -11,6 +11,7 @@ import com.example.data.model.Review
 import com.example.data.model.Room
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.data.model.VisitRequest
 import com.example.data.repository.OwnerAndAdminRepository
 import com.example.data.repository.TenantRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,6 +42,9 @@ class MarketplaceViewModel(
     val filter: StateFlow<ExploreFilter> = _filter.asStateFlow()
 
     private val _selectedPropertyId = MutableStateFlow<String?>(null)
+
+    private val _comparePropertyIds = MutableStateFlow<List<String>>(emptyList())
+    val comparePropertyIds: StateFlow<List<String>> = _comparePropertyIds.asStateFlow()
 
     private val _actionBusy = MutableStateFlow(false)
     val actionBusy: StateFlow<Boolean> = _actionBusy.asStateFlow()
@@ -81,7 +85,10 @@ class MarketplaceViewModel(
                         val matchesGender = f.genderFilter == null || prop.genderEnum == f.genderFilter
                         val matchesBudget = prop.monthlyRentStart <= f.maxBudget
                         val matchesInstant = !f.instantOnly || prop.instantBookingEnabled
-                        matchesQuery && matchesCity && matchesGender && matchesBudget && matchesInstant
+                        val matchesAmenities = f.requiredAmenities.all { req ->
+                            prop.amenities.any { it.equals(req, ignoreCase = true) }
+                        }
+                        matchesQuery && matchesCity && matchesGender && matchesBudget && matchesInstant && matchesAmenities
                     }
                     val sorted = when (f.sortOption) {
                         PropertySortOption.FEATURED -> filtered
@@ -103,6 +110,11 @@ class MarketplaceViewModel(
     val tenantBookingsState: StateFlow<UiState<List<Booking>>> =
         tenantRepo.observeTenantBookings(currentUserId)
             .asUiState(TAG, "Failed to load bookings")
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val tenantVisitsState: StateFlow<UiState<List<VisitRequest>>> =
+        tenantRepo.observeTenantVisits(currentUserId)
+            .asUiState(TAG, "Failed to load scheduled visits")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
     val notificationsState: StateFlow<UiState<List<NotificationItem>>> =
@@ -226,6 +238,57 @@ class MarketplaceViewModel(
     fun markNotificationRead(id: String) {
         viewModelScope.launch {
             tenantRepo.markNotificationRead(id)
+        }
+    }
+
+    fun toggleCompareProperty(propertyId: String) {
+        val current = _comparePropertyIds.value
+        if (current.contains(propertyId)) {
+            _comparePropertyIds.value = current - propertyId
+        } else if (current.size >= 3) {
+            _events.tryEmit("You can compare up to 3 PGs side by side.")
+        } else {
+            _comparePropertyIds.value = current + propertyId
+        }
+    }
+
+    fun clearCompare() {
+        _comparePropertyIds.value = emptyList()
+    }
+
+    fun requestRefund(booking: Booking, reason: String) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            tenantRepo.requestBookingRefund(booking, reason)
+                .onSuccess { _events.tryEmit("Refund request submitted for admin review.") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Could not submit refund request") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun scheduleVisit(
+        property: Property,
+        tenantName: String,
+        visitDate: String,
+        timeSlot: String,
+        note: String?
+    ) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            tenantRepo.scheduleVisit(property, tenantName, visitDate, timeSlot, note)
+                .onSuccess { _events.tryEmit("Visit request sent for $visitDate ($timeSlot)!") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to schedule visit") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun cancelVisit(visitId: String) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            tenantRepo.cancelVisit(visitId)
+                .onSuccess { _events.tryEmit("Scheduled visit cancelled") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to cancel visit") }
+            _actionBusy.value = false
         }
     }
 

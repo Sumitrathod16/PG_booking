@@ -19,6 +19,8 @@ import com.example.data.model.Property
 import com.example.data.model.Room
 import com.example.data.model.SettlementStatus
 import com.example.data.model.SharingType
+import com.example.data.model.VisitRequest
+import com.example.data.model.VisitStatus
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -238,6 +240,60 @@ class OwnerAndAdminRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, "properties")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateProperty(
+        property: Property,
+        name: String,
+        city: String,
+        locality: String,
+        address: String,
+        genderType: GenderType,
+        monthlyRentStart: Long,
+        securityDeposit: Long,
+        instantBookingEnabled: Boolean,
+        description: String,
+        amenities: List<String>,
+        houseRules: List<String>,
+        imageKeys: List<String>
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "properties/${property.id}"
+        return try {
+            require(property.ownerId == uid) { "Only property owner can edit this listing" }
+            require(name.trim().length >= 2) { "Property name too short" }
+            require(city.trim().length >= 2) { "City is required" }
+            require(locality.trim().length >= 2) { "Locality is required" }
+            require(address.trim().length >= 4) { "Address is too short" }
+            require(monthlyRentStart in 1000L..250000L) { "Rent must be between ₹1,000 and ₹2,50,000" }
+            require(securityDeposit in 0L..500000L) { "Deposit out of range" }
+            require(description.trim().length >= 5) { "Description must be at least 5 characters" }
+
+            val images = imageKeys.ifEmpty { listOf("img_room_single") }.take(8)
+            db.collection("properties").document(property.id).update(
+                mapOf(
+                    "name" to name.trim().take(120),
+                    "city" to city.trim().take(60),
+                    "locality" to locality.trim().take(80),
+                    "address" to address.trim().take(240),
+                    "genderType" to genderType.name,
+                    "monthlyRentStart" to monthlyRentStart,
+                    "securityDeposit" to securityDeposit,
+                    "instantBookingEnabled" to instantBookingEnabled,
+                    "description" to description.trim().take(1000),
+                    "amenities" to amenities.take(15),
+                    "houseRules" to houseRules.ifEmpty { PgCatalog.defaultHouseRules }.take(15),
+                    "imageKeys" to images,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -468,6 +524,71 @@ class OwnerAndAdminRepository(
                 }
             }.await()
 
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeOwnerVisits(ownerId: String): Flow<List<VisitRequest>> = flow {
+        val uid = requireUserId()
+        check(uid == ownerId)
+        emitAll(
+            db.collection("visitRequests")
+                .whereEqualTo("ownerId", ownerId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(VisitRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(OperationType.LIST, "visitRequests", uid)
+        )
+    }
+
+    suspend fun processVisitRequest(visit: VisitRequest, confirm: Boolean): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "visitRequests/${visit.id}"
+        return try {
+            val visitRef = db.collection("visitRequests").document(visit.id)
+            val notifRef = db.collection("notifications").document()
+            val nextStatus = if (confirm) VisitStatus.CONFIRMED else VisitStatus.DECLINED
+
+            db.runTransaction { tx ->
+                val snap = tx.get(visitRef)
+                val current = snap.toObject(VisitRequest::class.java)
+                    ?: throw IllegalStateException("Visit request not found")
+                if (current.ownerId != uid) throw IllegalStateException("Unauthorized")
+                if (current.status != VisitStatus.REQUESTED.name) {
+                    throw IllegalStateException("Visit request is no longer pending")
+                }
+
+                tx.update(
+                    visitRef,
+                    mapOf(
+                        "status" to nextStatus.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                tx.set(
+                    notifRef,
+                    mapOf(
+                        "userId" to current.tenantId,
+                        "senderId" to uid,
+                        "title" to if (confirm) "PG Visit Confirmed!" else "Visit Slot Unavailable",
+                        "message" to if (confirm)
+                            "Your visit to ${current.propertyName} on ${current.visitDate} (${current.timeSlot}) is confirmed."
+                        else
+                            "Owner declined the ${current.visitDate} visit slot for ${current.propertyName}. Please pick another slot.",
+                        "type" to NotificationType.APPROVAL.name,
+                        "read" to false,
+                        "relatedId" to current.id,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -727,6 +848,106 @@ class OwnerAndAdminRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "payoutRecords/${payout.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun processAdminRefund(booking: Booking): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "bookings/${booking.id}"
+        return try {
+            val bookingRef = db.collection("bookings").document(booking.id)
+            val propRef = db.collection("properties").document(booking.propertyId)
+            val bedRef = propRef.collection("beds").document(booking.bedId)
+            val paymentRef = booking.paymentId?.takeIf { it.isNotBlank() }?.let { db.collection("payments").document(it) }
+            val tenantNotifRef = db.collection("notifications").document()
+            val ownerNotifRef = db.collection("notifications").document()
+
+            db.runTransaction { tx ->
+                // Perform all reads before any writes
+                val bookingSnap = tx.get(bookingRef)
+                val propSnap = tx.get(propRef)
+                val bedSnap = tx.get(bedRef)
+                val paymentSnap = paymentRef?.let { tx.get(it) }
+
+                val currentBooking = bookingSnap.toObject(Booking::class.java)
+                    ?: throw IllegalStateException("Booking not found.")
+                if (currentBooking.status != BookingStatus.REFUND_REQUESTED.name &&
+                    currentBooking.status != BookingStatus.CONFIRMED.name
+                ) {
+                    throw IllegalStateException("Booking is not eligible for refund.")
+                }
+
+                tx.update(
+                    bookingRef,
+                    mapOf(
+                        "status" to BookingStatus.REFUNDED.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                if (paymentRef != null && paymentSnap != null && paymentSnap.exists()) {
+                    tx.update(
+                        paymentRef,
+                        mapOf("verificationStatus" to "REFUNDED")
+                    )
+                }
+
+                if (bedSnap.exists() && bedSnap.getString("status") == BedStatus.OCCUPIED.name) {
+                    tx.update(
+                        bedRef,
+                        mapOf(
+                            "status" to BedStatus.AVAILABLE.name,
+                            "reservedByUserId" to null,
+                            "reservationExpiresAt" to null,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    if (propSnap.exists()) {
+                        val curAvail = propSnap.getLong("availableBeds") ?: 0L
+                        val total = propSnap.getLong("totalBeds") ?: (curAvail + 1L)
+                        tx.update(
+                            propRef,
+                            mapOf(
+                                "availableBeds" to minOf(total, curAvail + 1L),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                }
+
+                tx.set(
+                    tenantNotifRef,
+                    mapOf(
+                        "userId" to currentBooking.tenantId,
+                        "senderId" to uid,
+                        "title" to "Refund Approved",
+                        "message" to "Refund of ₹${currentBooking.totalAmount} for ${currentBooking.propertyName} has been processed.",
+                        "type" to NotificationType.PAYMENT.name,
+                        "read" to false,
+                        "relatedId" to currentBooking.id,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                tx.set(
+                    ownerNotifRef,
+                    mapOf(
+                        "userId" to currentBooking.ownerId,
+                        "senderId" to uid,
+                        "title" to "Booking Refunded & Bed Released",
+                        "message" to "Admin processed ${currentBooking.tenantName}'s refund for Bed ${currentBooking.bedCode} (${currentBooking.propertyName}).",
+                        "type" to NotificationType.PAYMENT.name,
+                        "read" to false,
+                        "relatedId" to currentBooking.id,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

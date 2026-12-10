@@ -16,6 +16,8 @@ import com.example.data.model.Room
 import com.example.data.model.SettlementStatus
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.data.model.VisitRequest
+import com.example.data.model.VisitStatus
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -654,6 +656,150 @@ class TenantRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun requestBookingRefund(booking: Booking, reason: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "bookings/${booking.id}"
+        return try {
+            val cleanReason = reason.trim().take(300)
+            require(cleanReason.length >= 4) { "Please provide a brief reason for cancellation & refund." }
+            val bookingRef = db.collection("bookings").document(booking.id)
+            val ownerNotifRef = db.collection("notifications").document()
+
+            db.runTransaction { tx ->
+                val snap = tx.get(bookingRef)
+                val current = snap.toObject(Booking::class.java)
+                    ?: throw IllegalStateException("Booking not found.")
+                if (current.tenantId != uid) throw IllegalStateException("Unauthorized")
+                if (current.status != BookingStatus.CONFIRMED.name) {
+                    throw IllegalStateException("Only confirmed bookings can request a refund.")
+                }
+
+                tx.update(
+                    bookingRef,
+                    mapOf(
+                        "status" to BookingStatus.REFUND_REQUESTED.name,
+                        "refundReason" to cleanReason,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                tx.set(
+                    ownerNotifRef,
+                    mapOf(
+                        "userId" to current.ownerId,
+                        "senderId" to uid,
+                        "title" to "Refund Requested",
+                        "message" to "${current.tenantName} requested a cancellation refund for ${current.propertyName} (Bed ${current.bedCode}).",
+                        "type" to NotificationType.BOOKING.name,
+                        "read" to false,
+                        "relatedId" to current.id,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeTenantVisits(userId: String): Flow<List<VisitRequest>> = flow {
+        val uid = requireUserId()
+        check(uid == userId)
+        emitAll(
+            db.collection("visitRequests")
+                .whereEqualTo("tenantId", userId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(VisitRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(OperationType.LIST, "visitRequests", uid)
+        )
+    }
+
+    suspend fun scheduleVisit(
+        property: Property,
+        tenantName: String,
+        visitDate: String,
+        timeSlot: String,
+        note: String?
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        return try {
+            val cleanDate = visitDate.trim().take(30)
+            val cleanSlot = timeSlot.trim().take(40)
+            val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }?.take(300)
+            require(cleanDate.length >= 4) { "Select a valid visit date." }
+            require(cleanSlot.length >= 3) { "Select a time slot." }
+
+            val visitRef = db.collection("visitRequests").document()
+            val ownerNotifRef = db.collection("notifications").document()
+            val batch = db.batch()
+
+            val visitPayload = mutableMapOf<String, Any>(
+                "propertyId" to property.id,
+                "propertyName" to property.name.take(120),
+                "city" to property.city.take(60),
+                "locality" to property.locality.take(80),
+                "tenantId" to uid,
+                "tenantName" to tenantName.ifBlank { "Guest" }.take(80),
+                "ownerId" to property.ownerId,
+                "visitDate" to cleanDate,
+                "timeSlot" to cleanSlot,
+                "status" to VisitStatus.REQUESTED.name,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (cleanNote != null) {
+                visitPayload["note"] = cleanNote
+            }
+
+            batch.set(visitRef, visitPayload)
+            batch.set(
+                ownerNotifRef,
+                mapOf(
+                    "userId" to property.ownerId,
+                    "senderId" to uid,
+                    "title" to "New PG Visit Request",
+                    "message" to "$tenantName requested a tour of ${property.name} on $cleanDate ($cleanSlot).",
+                    "type" to NotificationType.BOOKING.name,
+                    "read" to false,
+                    "relatedId" to visitRef.id,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "visitRequests")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun cancelVisit(visitId: String): Result<Unit> {
+        val path = "visitRequests/$visitId"
+        return try {
+            requireUserId()
+            db.collection("visitRequests").document(visitId).update(
+                mapOf(
+                    "status" to VisitStatus.CANCELLED.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

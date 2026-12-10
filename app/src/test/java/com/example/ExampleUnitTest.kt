@@ -4,7 +4,10 @@ import com.example.data.model.Bed
 import com.example.data.model.BedStatus
 import com.example.data.model.BookingStatus
 import com.example.data.model.PgFormatters
+import com.example.data.model.Property
+import com.example.data.model.VisitStatus
 import com.example.data.model.safeEnum
+import com.example.ui.viewmodel.ExploreFilter
 import com.google.firebase.Timestamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +42,23 @@ class ExampleUnitTest {
     fun safeEnum_fallsBackGracefullyOnUnknownValues() {
         val parsed = safeEnum("UNKNOWN_STATUS", BookingStatus.PENDING_APPROVAL)
         assertEquals(BookingStatus.PENDING_APPROVAL, parsed)
+        assertEquals(BookingStatus.REFUND_REQUESTED, safeEnum("REFUND_REQUESTED", BookingStatus.CONFIRMED))
+        assertEquals(BookingStatus.REFUNDED, safeEnum("REFUNDED", BookingStatus.CONFIRMED))
+        assertEquals(VisitStatus.CONFIRMED, safeEnum("CONFIRMED", VisitStatus.REQUESTED))
+    }
+
+    @Test
+    fun exploreFilter_requiredAmenitiesMatchesCaseInsensitively() {
+        val prop = Property(
+            id = "p1",
+            name = "Courtyard Living",
+            amenities = listOf("High-Speed Wi-Fi", "Home-style Meals", "Air Conditioning")
+        )
+        val filter = ExploreFilter(requiredAmenities = setOf("high-speed wi-fi", "Air Conditioning"))
+        val missingFilter = ExploreFilter(requiredAmenities = setOf("Gym Access"))
+
+        assertTrue(filter.requiredAmenities.all { req -> prop.amenities.any { it.equals(req, ignoreCase = true) } })
+        assertFalse(missingFilter.requiredAmenities.all { req -> prop.amenities.any { it.equals(req, ignoreCase = true) } })
     }
 
     @Test

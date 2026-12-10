@@ -124,14 +124,15 @@ service cloud.firestore {
              data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 80 &&
              data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
              data.bookingType in ['INSTANT', 'APPROVAL'] &&
-             data.status in ['PENDING_APPROVAL', 'APPROVED_AWAITING_PAYMENT', 'AWAITING_PAYMENT', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'EXPIRED'] &&
+             data.status in ['PENDING_APPROVAL', 'APPROVED_AWAITING_PAYMENT', 'AWAITING_PAYMENT', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'REFUND_REQUESTED', 'REFUNDED'] &&
              data.moveInDate is string && data.moveInDate.size() >= 4 && data.moveInDate.size() <= 30 &&
              data.monthlyRent is int && data.monthlyRent >= 1000 && data.monthlyRent <= 250000 &&
              data.securityDeposit is int && data.securityDeposit >= 0 && data.securityDeposit <= 500000 &&
              data.totalAmount is int && data.totalAmount >= 1000 && data.totalAmount <= 750000 &&
              data.commissionAmount is int && data.commissionAmount >= 0 && data.commissionAmount <= 250000 &&
              (!('reservationExpiresAt' in data) || data.reservationExpiresAt == null || isValidFutureOrNowTimestamp(data.reservationExpiresAt)) &&
-             (!('paymentId' in data) || data.paymentId == null || isValidId(data.paymentId));
+             (!('paymentId' in data) || data.paymentId == null || isValidId(data.paymentId)) &&
+             (!('refundReason' in data) || data.refundReason == null || (data.refundReason is string && data.refundReason.size() <= 300));
     }
 
     function isValidPayment(data) {
@@ -191,6 +192,20 @@ service cloud.firestore {
     function isValidPlatformConfig(data) {
       return data.commissionPercent is int && data.commissionPercent >= 0 && data.commissionPercent <= 50 &&
              data.reservationMinutes is int && data.reservationMinutes >= 1 && data.reservationMinutes <= 120;
+    }
+
+    function isValidVisitRequest(data) {
+      return data.propertyId is string && isValidId(data.propertyId) &&
+             data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 120 &&
+             data.city is string && data.city.size() >= 1 && data.city.size() <= 60 &&
+             data.locality is string && data.locality.size() >= 1 && data.locality.size() <= 80 &&
+             data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 128 &&
+             data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 80 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.visitDate is string && data.visitDate.size() >= 4 && data.visitDate.size() <= 30 &&
+             data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 40 &&
+             data.status in ['REQUESTED', 'CONFIRMED', 'DECLINED', 'CANCELLED'] &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300));
     }
 
     // --- Collection Rules ---
@@ -289,7 +304,7 @@ service cloud.firestore {
                        incoming().ownerId == existing().ownerId &&
                        incoming().createdAt == existing().createdAt &&
                        isValidTimestamp(incoming().updatedAt) && (
-                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'updatedAt'])) ||
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'availableBeds', 'updatedAt'])) ||
                          (request.auth.uid == existing().ownerId &&
                           incoming().approvalStatus == existing().approvalStatus &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'locality', 'address', 'genderType', 'monthlyRentStart', 'securityDeposit', 'instantBookingEnabled', 'description', 'amenities', 'houseRules', 'imageKeys', 'totalBeds', 'availableBeds', 'updatedAt'])) ||
@@ -407,7 +422,7 @@ service cloud.firestore {
                        ((incoming().bookingType == 'APPROVAL' && incoming().status == 'PENDING_APPROVAL') ||
                         (incoming().bookingType == 'INSTANT' && incoming().status == 'AWAITING_PAYMENT')) &&
                        incoming().keys().hasAll(['propertyId', 'propertyName', 'city', 'locality', 'roomId', 'roomNumber', 'bedId', 'bedCode', 'tenantId', 'tenantName', 'ownerId', 'bookingType', 'status', 'moveInDate', 'monthlyRent', 'securityDeposit', 'totalAmount', 'commissionAmount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['propertyId', 'propertyName', 'city', 'locality', 'roomId', 'roomNumber', 'bedId', 'bedCode', 'tenantId', 'tenantName', 'ownerId', 'bookingType', 'status', 'moveInDate', 'monthlyRent', 'securityDeposit', 'totalAmount', 'commissionAmount', 'reservationExpiresAt', 'paymentId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['propertyId', 'propertyName', 'city', 'locality', 'roomId', 'roomNumber', 'bedId', 'bedCode', 'tenantId', 'tenantName', 'ownerId', 'bookingType', 'status', 'moveInDate', 'monthlyRent', 'securityDeposit', 'totalAmount', 'commissionAmount', 'reservationExpiresAt', 'paymentId', 'refundReason', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        isValidTimestamp(incoming().updatedAt) &&
                        isValidBooking(incoming()) &&
@@ -423,7 +438,7 @@ service cloud.firestore {
                        isValidTimestamp(incoming().updatedAt) && (
                          isAdmin() ||
                          // Terminal states cannot be mutated by non-admins
-                         (existing().status != 'REJECTED' && existing().status != 'CANCELLED' && existing().status != 'EXPIRED' && (
+                         (existing().status != 'REJECTED' && existing().status != 'CANCELLED' && existing().status != 'EXPIRED' && existing().status != 'REFUNDED' && (
                            // Owner approves or rejects a PENDING_APPROVAL booking
                            (request.auth.uid == existing().ownerId &&
                             existing().status == 'PENDING_APPROVAL' &&
@@ -439,7 +454,12 @@ service cloud.firestore {
                            (request.auth.uid == existing().tenantId &&
                             existing().status in ['PENDING_APPROVAL', 'AWAITING_PAYMENT', 'APPROVED_AWAITING_PAYMENT'] &&
                             incoming().status in ['CANCELLED', 'EXPIRED'] &&
-                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                           // Tenant requests a refund on a CONFIRMED booking
+                           (request.auth.uid == existing().tenantId &&
+                            existing().status == 'CONFIRMED' &&
+                            incoming().status == 'REFUND_REQUESTED' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'refundReason', 'updatedAt']))
                          ))
                        );
 
@@ -558,6 +578,43 @@ service cloud.firestore {
                                isValidTimestamp(incoming().updatedAt) &&
                                isValidPlatformConfig(incoming());
       allow delete: if false;
+    }
+
+    match /visitRequests/{visitId} {
+      allow get: if isSignedIn() && isValidId(visitId) &&
+                    (existing().tenantId == request.auth.uid || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+                    (existing().tenantId == request.auth.uid || existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(visitId) &&
+                       incoming().tenantId == request.auth.uid &&
+                       incoming().status == 'REQUESTED' &&
+                       incoming().keys().hasAll(['propertyId', 'propertyName', 'city', 'locality', 'tenantId', 'tenantName', 'ownerId', 'visitDate', 'timeSlot', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['propertyId', 'propertyName', 'city', 'locality', 'tenantId', 'tenantName', 'ownerId', 'visitDate', 'timeSlot', 'note', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidVisitRequest(incoming()) &&
+                       exists(/databases/$(database)/documents/properties/$(incoming().propertyId));
+
+      allow update: if isSignedIn() && isValidId(visitId) &&
+                       isValidVisitRequest(incoming()) &&
+                       incoming().tenantId == existing().tenantId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().propertyId == existing().propertyId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         isAdmin() ||
+                         (request.auth.uid == existing().ownerId &&
+                          existing().status == 'REQUESTED' &&
+                          incoming().status in ['CONFIRMED', 'DECLINED'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (request.auth.uid == existing().tenantId &&
+                          existing().status in ['REQUESTED', 'CONFIRMED'] &&
+                          incoming().status == 'CANCELLED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin();
     }
   }
 }

@@ -28,6 +28,7 @@ data class ExploreFilter(
     val genderFilter: GenderType? = null,
     val maxBudget: Long = 35000L,
     val instantOnly: Boolean = false,
+    val requiredAmenities: Set<String> = emptySet(),
     val sortOption: PropertySortOption = PropertySortOption.FEATURED
 )
 

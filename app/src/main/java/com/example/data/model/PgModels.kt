@@ -60,7 +60,16 @@ enum class BookingStatus(val label: String) {
     CONFIRMED("Confirmed"),
     REJECTED("Rejected"),
     CANCELLED("Cancelled"),
-    EXPIRED("Reservation Expired")
+    EXPIRED("Reservation Expired"),
+    REFUND_REQUESTED("Refund Requested"),
+    REFUNDED("Refunded")
+}
+
+enum class VisitStatus(val label: String) {
+    REQUESTED("Requested"),
+    CONFIRMED("Confirmed"),
+    DECLINED("Declined"),
+    CANCELLED("Cancelled")
 }
 
 enum class SettlementStatus(val label: String) {
@@ -247,11 +256,33 @@ data class Booking(
     val commissionAmount: Long = 0L,
     val reservationExpiresAt: Timestamp? = null,
     val paymentId: String? = null,
+    val refundReason: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val typeEnum: BookingType get() = safeEnum(bookingType, BookingType.INSTANT)
     val statusEnum: BookingStatus get() = safeEnum(status, BookingStatus.PENDING_APPROVAL)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class VisitRequest(
+    @DocumentId val id: String = "",
+    val propertyId: String = "",
+    val propertyName: String = "",
+    val city: String = "",
+    val locality: String = "",
+    val tenantId: String = "",
+    val tenantName: String = "",
+    val ownerId: String = "",
+    val visitDate: String = "",
+    val timeSlot: String = "",
+    val note: String? = null,
+    val status: String = VisitStatus.REQUESTED.name,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val statusEnum: VisitStatus get() = safeEnum(status, VisitStatus.REQUESTED)
 }
 
 @Keep

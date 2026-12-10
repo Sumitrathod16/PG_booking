@@ -136,7 +136,7 @@
         "tenantName": { "type": "string" },
         "ownerId": { "type": "string" },
         "bookingType": { "type": "string", "enum": ["INSTANT", "APPROVAL"] },
-        "status": { "type": "string", "enum": ["PENDING_APPROVAL", "APPROVED_AWAITING_PAYMENT", "AWAITING_PAYMENT", "CONFIRMED", "REJECTED", "CANCELLED", "EXPIRED"] },
+        "status": { "type": "string", "enum": ["PENDING_APPROVAL", "APPROVED_AWAITING_PAYMENT", "AWAITING_PAYMENT", "CONFIRMED", "REJECTED", "CANCELLED", "EXPIRED", "REFUND_REQUESTED", "REFUNDED"] },
         "moveInDate": { "type": "string" },
         "monthlyRent": { "type": "integer" },
         "securityDeposit": { "type": "integer" },
@@ -144,6 +144,7 @@
         "commissionAmount": { "type": "integer" },
         "reservationExpiresAt": { "type": "string", "format": "date-time" },
         "paymentId": { "type": "string" },
+        "refundReason": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -245,6 +246,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["commissionPercent", "reservationMinutes", "updatedAt"]
+    },
+    "VisitRequest": {
+      "title": "VisitRequest",
+      "description": "Scheduled PG tour or visit request between a tenant and property owner.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string" },
+        "propertyName": { "type": "string" },
+        "city": { "type": "string" },
+        "locality": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "visitDate": { "type": "string" },
+        "timeSlot": { "type": "string" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["REQUESTED", "CONFIRMED", "DECLINED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["propertyId", "propertyName", "city", "locality", "tenantId", "tenantName", "ownerId", "visitDate", "timeSlot", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -299,6 +321,10 @@
     "/platformConfig/{configId}": {
       "schema": { "$ref": "#/entities/PlatformConfig" },
       "description": "Platform-wide commission and reservation settings."
+    },
+    "/visitRequests/{visitId}": {
+      "schema": { "$ref": "#/entities/VisitRequest" },
+      "description": "Scheduled property visit requests between tenants and owners."
     }
   }
 }

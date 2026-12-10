@@ -192,8 +192,10 @@ fun PgMarketplaceRoot(
     val isAdmin by marketplaceVm.isAdmin.collectAsStateWithLifecycle()
     val filter by marketplaceVm.filter.collectAsStateWithLifecycle()
     val propertiesState by marketplaceVm.filteredPropertiesState.collectAsStateWithLifecycle()
+    val compareIds by marketplaceVm.comparePropertyIds.collectAsStateWithLifecycle()
     val favoritesState by marketplaceVm.favoritesState.collectAsStateWithLifecycle()
     val tenantBookingsState by marketplaceVm.tenantBookingsState.collectAsStateWithLifecycle()
+    val tenantVisitsState by marketplaceVm.tenantVisitsState.collectAsStateWithLifecycle()
     val notificationsState by marketplaceVm.notificationsState.collectAsStateWithLifecycle()
     val tenantBusy by marketplaceVm.actionBusy.collectAsStateWithLifecycle()
 
@@ -207,6 +209,7 @@ fun PgMarketplaceRoot(
     val ownerRoomsState by ownerAdminVm.ownerRoomsState.collectAsStateWithLifecycle()
     val ownerBedsState by ownerAdminVm.ownerBedsState.collectAsStateWithLifecycle()
     val ownerBookingsState by ownerAdminVm.ownerBookingsState.collectAsStateWithLifecycle()
+    val ownerVisitsState by ownerAdminVm.ownerVisitsState.collectAsStateWithLifecycle()
     val ownerCommissionsState by ownerAdminVm.ownerCommissionsState.collectAsStateWithLifecycle()
     val ownerPayoutsState by ownerAdminVm.ownerPayoutsState.collectAsStateWithLifecycle()
     val ownerAdminBusy by ownerAdminVm.actionBusy.collectAsStateWithLifecycle()
@@ -266,6 +269,7 @@ fun PgMarketplaceRoot(
             onVerifyOwner = { oid, st -> ownerAdminVm.verifyOwner(oid, st) },
             onUpdatePropertyApproval = { prop, st -> ownerAdminVm.updatePropertyApproval(prop, st) },
             onSettlePayout = { p, ref -> ownerAdminVm.settlePayout(p, ref) },
+            onProcessRefund = { b -> ownerAdminVm.processAdminRefund(b) },
             onUpdateConfig = { pct, mins -> ownerAdminVm.updatePlatformConfig(pct, mins) },
             onSeedDemoCatalog = { ownerAdminVm.seedStarterMarketplace() }
         )
@@ -302,6 +306,15 @@ fun PgMarketplaceRoot(
                     }
                 }
             },
+            onScheduleVisit = { prop, date, slot, note ->
+                marketplaceVm.scheduleVisit(
+                    property = prop,
+                    tenantName = userProfile?.displayName ?: "Guest",
+                    visitDate = date,
+                    timeSlot = slot,
+                    note = note
+                )
+            },
             onSubmitReview = { prop, rating, comment ->
                 marketplaceVm.submitReview(prop, userProfile?.displayName ?: "Resident", rating, comment)
             }
@@ -318,6 +331,11 @@ fun PgMarketplaceRoot(
             onBack = {
                 inventoryProperty = null
                 ownerAdminVm.selectOwnerProperty(null)
+            },
+            onUpdateProperty = { name, city, loc, addr, gender, rent, dep, inst, desc, am, rules, imgs ->
+                ownerAdminVm.updateProperty(
+                    liveInventoryProp, name, city, loc, addr, gender, rent, dep, inst, desc, am, rules, imgs
+                )
             },
             onAddRoom = { num, floor, sharing, rent, dep ->
                 ownerAdminVm.addRoomWithBeds(liveInventoryProp, num, floor, sharing, rent, dep)
@@ -398,6 +416,7 @@ fun PgMarketplaceRoot(
                             TenantTab.EXPLORE -> TenantExploreScreen(
                                 propertiesState = propertiesState,
                                 favoriteIds = favoriteIds,
+                                compareIds = compareIds,
                                 filter = filter,
                                 unreadNotificationCount = unreadCount,
                                 isAdmin = isAdmin,
@@ -407,6 +426,8 @@ fun PgMarketplaceRoot(
                                     marketplaceVm.selectProperty(propId)
                                 },
                                 onToggleFavorite = marketplaceVm::toggleFavorite,
+                                onToggleCompare = marketplaceVm::toggleCompareProperty,
+                                onClearCompare = marketplaceVm::clearCompare,
                                 onOpenNotifications = { showNotifications = true },
                                 onSwitchToOwner = { marketplaceVm.switchRole(UserRole.OWNER) },
                                 onSeedDemoCatalog = { ownerAdminVm.seedStarterMarketplace() }
@@ -424,9 +445,12 @@ fun PgMarketplaceRoot(
                             )
                             TenantTab.BOOKINGS -> TenantBookingsScreen(
                                 bookingsState = tenantBookingsState,
+                                visitsState = tenantVisitsState,
                                 actionBusy = tenantBusy,
                                 onPayNow = { booking -> checkoutBooking = booking },
                                 onCancelBooking = { booking, expired -> marketplaceVm.cancelBooking(booking, expired) },
+                                onRequestRefund = marketplaceVm::requestRefund,
+                                onCancelVisit = marketplaceVm::cancelVisit,
                                 onExploreClick = { tenantTab = TenantTab.EXPLORE }
                             )
                             TenantTab.PROFILE -> ProfileScreen(
@@ -470,8 +494,10 @@ fun PgMarketplaceRoot(
                             )
                             OwnerTab.BOOKINGS -> OwnerBookingsScreen(
                                 bookingsState = ownerBookingsState,
+                                visitsState = ownerVisitsState,
                                 actionBusy = ownerAdminBusy,
-                                onProcessBooking = ownerAdminVm::processBookingRequest
+                                onProcessBooking = ownerAdminVm::processBookingRequest,
+                                onProcessVisit = ownerAdminVm::processVisitRequest
                             )
                             OwnerTab.EARNINGS -> OwnerEarningsScreen(
                                 ownerProfileState = ownerProfileState,
