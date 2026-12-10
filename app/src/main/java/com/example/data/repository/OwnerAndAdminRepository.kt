@@ -999,12 +999,12 @@ class OwnerAndAdminRepository(
                         "securityDeposit" to deposit,
                         "instantBookingEnabled" to instant,
                         "description" to "Thoughtfully designed PG in $locality with sunlit rooms, high-speed fiber Wi-Fi, wholesome meals, and biometric security.",
-                        "amenities" to listOf("High-Speed Wi-Fi", "Home-style Meals", "Air Conditioning", "Housekeeping", "CCTV & Biometric"),
+                        "amenities" to PgCatalog.allAmenities.take(5),
                         "houseRules" to PgCatalog.defaultHouseRules,
                         "imageKeys" to listOf(
-                            if (idx == 0) "img_room_single" else if (idx == 1) "img_room_twin" else "img_common_lounge",
-                            "img_common_lounge",
-                            "img_hero_banner"
+                            PgCatalog.presetImageKeys[idx % PgCatalog.presetImageKeys.size],
+                            PgCatalog.presetImageKeys[2],
+                            PgCatalog.presetImageKeys[3]
                         ),
                         "rating" to 4.8,
                         "reviewCount" to 12L,
@@ -1088,6 +1088,19 @@ class OwnerAndAdminRepository(
                     )
                 }
             }
+            val notifRef = db.collection("notifications").document()
+            batch.set(
+                notifRef,
+                mapOf(
+                    "userId" to uid,
+                    "senderId" to "system",
+                    "title" to "Marketplace Seeded",
+                    "message" to "Starter PG properties have been successfully loaded into your catalog.",
+                    "type" to NotificationType.SYSTEM.name,
+                    "read" to false,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
