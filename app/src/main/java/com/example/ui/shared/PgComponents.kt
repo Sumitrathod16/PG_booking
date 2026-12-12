@@ -21,8 +21,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FlashOn
@@ -64,6 +68,7 @@ import com.example.data.model.ApprovalStatus
 import com.example.data.model.Booking
 import com.example.data.model.BookingStatus
 import com.example.data.model.NotificationItem
+import com.example.data.model.NotificationType
 import com.example.data.model.OwnerVerificationStatus
 import com.example.data.model.PayoutStatus
 import com.example.data.model.PgCatalog
@@ -429,6 +434,12 @@ fun NotificationsSheet(
                     modifier = Modifier.height(380.dp)
                 ) {
                     items(notifications, key = { it.id }) { item ->
+                        val notifIcon = when (item.typeEnum) {
+                            NotificationType.BOOKING -> Icons.AutoMirrored.Filled.ReceiptLong
+                            NotificationType.PAYMENT -> Icons.Filled.AccountBalanceWallet
+                            NotificationType.APPROVAL -> Icons.Filled.VerifiedUser
+                            NotificationType.SYSTEM -> Icons.Filled.Info
+                        }
                         PgCard(
                             onClick = { if (!item.read) onMarkRead(item.id) }
                         ) {
@@ -436,6 +447,21 @@ fun NotificationsSheet(
                                 modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.Top
                             ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = notifIcon,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
                                 if (!item.read) {
                                     Box(
                                         modifier = Modifier

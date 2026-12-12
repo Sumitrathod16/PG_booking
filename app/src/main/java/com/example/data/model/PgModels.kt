@@ -505,23 +505,24 @@ object PgCatalog {
         else -> null
     }
 }
-
 object PgFormatters {
-    private val inrFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
+    private val inrFormat = NumberFormat.getCurrencyInstance(
+        Locale.Builder().setLanguage("en").setRegion("IN").build()
+    ).apply {
         maximumFractionDigits = 0
     }
-    private val dateTimeFormat = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
-    private val shortDateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
 
     fun formatInr(amount: Long): String = inrFormat.format(amount)
 
     fun formatTimestamp(ts: Timestamp?): String {
         val date = ts?.toDate() ?: Date()
+        val dateTimeFormat = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
         return dateTimeFormat.format(date)
     }
 
     fun formatShortDate(ts: Timestamp?): String {
         val date = ts?.toDate() ?: Date()
+        val shortDateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
         return shortDateFormat.format(date)
     }
 }
