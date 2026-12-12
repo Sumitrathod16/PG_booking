@@ -6,10 +6,14 @@ import com.example.data.model.BookingStatus
 import com.example.data.model.PgFormatters
 import com.example.data.model.AuthInputValidator
 import com.example.data.model.Property
+import com.example.data.model.PropertyType
 import com.example.data.model.SignUpDraft
 import com.example.data.model.UserRole
 import com.example.data.model.VisitStatus
 import com.example.data.model.safeEnum
+import com.example.data.repository.MediaRepository
+import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.ThemeSchedule
 import com.example.ui.viewmodel.ExploreFilter
 import com.google.firebase.Timestamp
 import org.junit.Assert.assertEquals
@@ -153,5 +157,56 @@ class ExampleUnitTest {
             isSignUp = false
         )
         assertNull(validLoginDraft.validationError())
+    }
+
+    @Test
+    fun presetGallery_mapsAllBundledDrawables() {
+        assertEquals(4, com.example.data.model.PgCatalog.presetImageKeys.size)
+        com.example.data.model.PgCatalog.presetImageKeys.forEach { key ->
+            assertTrue(key.length <= 120)
+            assertTrue(com.example.data.model.PgCatalog.drawableForKey(key) != null)
+        }
+        assertNull(com.example.data.model.PgCatalog.drawableForKey("https://example.com/photo.jpg"))
+    }
+
+    @Test
+    fun themeSchedule_resolvesDarkNormalAndTimeBasedDefaultModes() {
+        assertEquals(AppThemeMode.DEFAULT, AppThemeMode.fromStored(null))
+        assertEquals(AppThemeMode.DEFAULT, AppThemeMode.fromStored("UNKNOWN"))
+        assertEquals(AppThemeMode.DARK, AppThemeMode.fromStored("DARK"))
+        assertEquals(AppThemeMode.NORMAL, AppThemeMode.fromStored("NORMAL"))
+
+        // Time boundaries: Normal 6:00-18:59, Dark 19:00-5:59
+        assertTrue(ThemeSchedule.isDarkForTime(0))
+        assertTrue(ThemeSchedule.isDarkForTime(5))
+        assertFalse(ThemeSchedule.isDarkForTime(6))
+        assertFalse(ThemeSchedule.isDarkForTime(12))
+        assertFalse(ThemeSchedule.isDarkForTime(18))
+        assertTrue(ThemeSchedule.isDarkForTime(19))
+        assertTrue(ThemeSchedule.isDarkForTime(23))
+
+        // Explicit DARK and NORMAL ignore hour of day
+        assertTrue(ThemeSchedule.resolveDarkTheme(AppThemeMode.DARK, 12))
+        assertTrue(ThemeSchedule.resolveDarkTheme(AppThemeMode.DARK, 22))
+        assertFalse(ThemeSchedule.resolveDarkTheme(AppThemeMode.NORMAL, 2))
+        assertFalse(ThemeSchedule.resolveDarkTheme(AppThemeMode.NORMAL, 21))
+
+        // DEFAULT follows time of day
+        assertFalse(ThemeSchedule.resolveDarkTheme(AppThemeMode.DEFAULT, 7))
+        assertFalse(ThemeSchedule.resolveDarkTheme(AppThemeMode.DEFAULT, 18))
+        assertTrue(ThemeSchedule.resolveDarkTheme(AppThemeMode.DEFAULT, 19))
+        assertTrue(ThemeSchedule.resolveDarkTheme(AppThemeMode.DEFAULT, 4))
+    }
+
+    @Test
+    fun mediaKeyAndPropertyType_parseCorrectly() {
+        assertEquals("abc123", MediaRepository.extractMediaId("media:abc123"))
+        assertNull(MediaRepository.extractMediaId("media:   "))
+        assertNull(MediaRepository.extractMediaId("img_room_single"))
+        assertNull(MediaRepository.extractMediaId("https://example.com/photo.jpg"))
+
+        assertEquals(PropertyType.HOTEL, Property(propertyType = "HOTEL").propertyTypeEnum)
+        assertEquals(PropertyType.ROOMS, Property(propertyType = "ROOMS").propertyTypeEnum)
+        assertEquals(PropertyType.PG, Property(propertyType = "UNKNOWN").propertyTypeEnum)
     }
 }

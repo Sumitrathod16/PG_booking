@@ -61,6 +61,7 @@
         "locality": { "type": "string" },
         "address": { "type": "string" },
         "genderType": { "type": "string", "enum": ["BOYS", "GIRLS", "COLIVING"] },
+        "propertyType": { "type": "string", "enum": ["PG", "ROOMS", "HOTEL"] },
         "monthlyRentStart": { "type": "integer" },
         "securityDeposit": { "type": "integer" },
         "instantBookingEnabled": { "type": "boolean" },
@@ -80,17 +81,18 @@
     },
     "Room": {
       "title": "Room",
-      "description": "Room unit inside a PG property.",
+      "description": "Room unit inside a PG, private room, or hotel property.",
       "type": "object",
       "properties": {
         "propertyId": { "type": "string" },
         "ownerId": { "type": "string" },
         "roomNumber": { "type": "string" },
         "floor": { "type": "string" },
-        "sharingType": { "type": "string", "enum": ["SINGLE", "TWIN", "TRIPLE"] },
+        "sharingType": { "type": "string", "enum": ["SINGLE", "TWIN", "TRIPLE", "PRIVATE_ROOM", "HOTEL_ROOM"] },
         "monthlyRent": { "type": "integer" },
         "securityDeposit": { "type": "integer" },
         "totalBeds": { "type": "integer" },
+        "imageKeys": { "type": "array" },
         "propertyPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -107,7 +109,7 @@
         "ownerId": { "type": "string" },
         "bedCode": { "type": "string" },
         "roomNumber": { "type": "string" },
-        "sharingType": { "type": "string", "enum": ["SINGLE", "TWIN", "TRIPLE"] },
+        "sharingType": { "type": "string", "enum": ["SINGLE", "TWIN", "TRIPLE", "PRIVATE_ROOM", "HOTEL_ROOM"] },
         "monthlyRent": { "type": "integer" },
         "securityDeposit": { "type": "integer" },
         "status": { "type": "string", "enum": ["AVAILABLE", "RESERVED", "OCCUPIED", "MAINTENANCE"] },
@@ -267,9 +269,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["propertyId", "propertyName", "city", "locality", "tenantId", "tenantName", "ownerId", "visitDate", "timeSlot", "status", "createdAt", "updatedAt"]
+    },
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Compressed owner-uploaded property or room photo stored in Firestore for cross-device tenant viewing.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "dataUri": { "type": "string" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "mimeType", "dataUri", "width", "height", "createdAt"]
     }
   },
   "firestore": {
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaItem" },
+      "description": "Uploaded property and room images readable by authenticated users and owned by the uploader."
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "User profiles isolated by UID."

@@ -50,6 +50,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,12 +78,15 @@ import com.example.data.model.PayoutStatus
 import com.example.data.model.PgCatalog
 import com.example.data.model.PgFormatters
 import com.example.data.model.VisitStatus
-import com.example.ui.theme.AmberContainer
-import com.example.ui.theme.AmberGold
+import com.example.data.repository.CloudMediaCache
+import com.example.data.repository.MediaRepository
+import com.example.ui.theme.MutedGoldContainer
+import com.example.ui.theme.MutedGoldText
 import com.example.ui.theme.RoseAlert
 import com.example.ui.theme.RoseContainer
 import com.example.ui.theme.SageGreen
 import com.example.ui.theme.SageGreenContainer
+import com.google.firebase.firestore.FirebaseFirestore
 
 @Composable
 fun PropertyCoverImage(
@@ -87,10 +94,26 @@ fun PropertyCoverImage(
     contentDescription: String,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val resId = PgCatalog.drawableForKey(imageKey)
+    val mediaId = remember(imageKey) { MediaRepository.extractMediaId(imageKey) }
+    val mediaBytes by produceState<ByteArray?>(
+        initialValue = mediaId?.let { CloudMediaCache.get(it) },
+        key1 = mediaId
+    ) {
+        if (mediaId != null && value == null) {
+            val db = runCatching {
+                FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
+            }.getOrNull()
+            if (db != null) {
+                value = MediaRepository.loadMediaBytes(db, mediaId)
+            }
+        }
+    }
     val placeholderPainter = ColorPainter(MaterialTheme.colorScheme.surfaceVariant)
-    val model: Any = when {
+    val model: Any? = when {
         resId != null -> resId
+        mediaId != null -> mediaBytes
         imageKey.startsWith("content://") || imageKey.startsWith("http") -> imageKey
         else -> R.drawable.img_room_single
     }
@@ -100,6 +123,7 @@ fun PropertyCoverImage(
         modifier = modifier,
         contentScale = ContentScale.Crop,
         placeholder = placeholderPainter,
+        fallback = placeholderPainter,
         error = placeholderPainter
     )
 }
@@ -142,9 +166,9 @@ fun AmenityTag(amenity: String, modifier: Modifier = Modifier) {
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         modifier = modifier
     ) {
         Row(
@@ -163,7 +187,7 @@ fun AmenityTag(amenity: String, modifier: Modifier = Modifier) {
             Text(
                 text = amenity,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSecondaryContainer
             )
         }
     }
@@ -173,14 +197,14 @@ fun AmenityTag(amenity: String, modifier: Modifier = Modifier) {
 fun BookingStatusPill(status: BookingStatus) {
     val (bg, fg) = when (status) {
         BookingStatus.CONFIRMED,
-        BookingStatus.REFUNDED -> SageGreenContainer to SageGreen
+        BookingStatus.REFUNDED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
         BookingStatus.APPROVED_AWAITING_PAYMENT,
         BookingStatus.AWAITING_PAYMENT,
         BookingStatus.PENDING_APPROVAL,
-        BookingStatus.REFUND_REQUESTED -> AmberContainer to AmberGold
+        BookingStatus.REFUND_REQUESTED -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
         BookingStatus.REJECTED,
         BookingStatus.CANCELLED,
-        BookingStatus.EXPIRED -> RoseContainer to RoseAlert
+        BookingStatus.EXPIRED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
     StatusPill(text = status.label, containerColor = bg, contentColor = fg)
 }
@@ -188,9 +212,9 @@ fun BookingStatusPill(status: BookingStatus) {
 @Composable
 fun VisitStatusPill(status: VisitStatus) {
     val (bg, fg) = when (status) {
-        VisitStatus.CONFIRMED -> SageGreenContainer to SageGreen
-        VisitStatus.REQUESTED -> AmberContainer to AmberGold
-        VisitStatus.DECLINED, VisitStatus.CANCELLED -> RoseContainer to RoseAlert
+        VisitStatus.CONFIRMED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        VisitStatus.REQUESTED -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        VisitStatus.DECLINED, VisitStatus.CANCELLED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
     StatusPill(text = status.label, containerColor = bg, contentColor = fg)
 }
@@ -198,9 +222,9 @@ fun VisitStatusPill(status: VisitStatus) {
 @Composable
 fun ApprovalStatusPill(status: ApprovalStatus) {
     val (bg, fg) = when (status) {
-        ApprovalStatus.APPROVED -> SageGreenContainer to SageGreen
-        ApprovalStatus.PENDING_REVIEW -> AmberContainer to AmberGold
-        ApprovalStatus.REJECTED, ApprovalStatus.SUSPENDED -> RoseContainer to RoseAlert
+        ApprovalStatus.APPROVED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        ApprovalStatus.PENDING_REVIEW -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        ApprovalStatus.REJECTED, ApprovalStatus.SUSPENDED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
     StatusPill(text = status.label, containerColor = bg, contentColor = fg)
 }
@@ -208,9 +232,9 @@ fun ApprovalStatusPill(status: ApprovalStatus) {
 @Composable
 fun OwnerVerificationPill(status: OwnerVerificationStatus) {
     val (bg, fg) = when (status) {
-        OwnerVerificationStatus.VERIFIED -> SageGreenContainer to SageGreen
-        OwnerVerificationStatus.PENDING -> AmberContainer to AmberGold
-        OwnerVerificationStatus.REJECTED -> RoseContainer to RoseAlert
+        OwnerVerificationStatus.VERIFIED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        OwnerVerificationStatus.PENDING -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        OwnerVerificationStatus.REJECTED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
     StatusPill(text = status.label, containerColor = bg, contentColor = fg)
 }
@@ -218,9 +242,9 @@ fun OwnerVerificationPill(status: OwnerVerificationStatus) {
 @Composable
 fun PayoutStatusPill(status: PayoutStatus) {
     val (bg, fg) = when (status) {
-        PayoutStatus.SETTLED -> SageGreenContainer to SageGreen
-        PayoutStatus.REQUESTED, PayoutStatus.PROCESSING -> AmberContainer to AmberGold
-        PayoutStatus.REJECTED -> RoseContainer to RoseAlert
+        PayoutStatus.SETTLED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        PayoutStatus.REQUESTED, PayoutStatus.PROCESSING -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        PayoutStatus.REJECTED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
     StatusPill(text = status.label, containerColor = bg, contentColor = fg)
 }
@@ -235,10 +259,10 @@ fun PgCard(
     Card(
         modifier = cardModifier
             .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large),
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), MaterialTheme.shapes.large),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (onClick != null) 2.dp else 1.dp),
         content = content
     )
 }
@@ -343,7 +367,7 @@ fun BookingReceiptDialog(
             Icon(
                 imageVector = Icons.Filled.CheckCircle,
                 contentDescription = null,
-                tint = SageGreen,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(36.dp)
             )
         },
@@ -404,9 +428,16 @@ private fun ReceiptLine(label: String, value: String, bold: Boolean = false) {
 fun NotificationsSheet(
     notifications: List<NotificationItem>,
     onMarkRead: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onMarkAllRead: (() -> Unit)? = null,
+    onClearRead: (() -> Unit)? = null
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val hasUnread = notifications.any { !it.read }
+    val hasRead = notifications.any { it.read }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -419,7 +450,20 @@ fun NotificationsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Notifications", style = MaterialTheme.typography.headlineSmall)
-                TextButton(onClick = onDismiss) { Text("Close") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hasUnread && onMarkAllRead != null) {
+                        TextButton(
+                            onClick = onMarkAllRead,
+                            modifier = Modifier.testTag("mark_all_read_button")
+                        ) { Text("Mark all read") }
+                    } else if (hasRead && onClearRead != null) {
+                        TextButton(
+                            onClick = onClearRead,
+                            modifier = Modifier.testTag("clear_read_notifications_button")
+                        ) { Text("Clear read") }
+                    }
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
             }
             Spacer(modifier = Modifier.height(8.dp))
             if (notifications.isEmpty()) {
@@ -508,10 +552,11 @@ fun PgShimmerCard(modifier: Modifier = Modifier) {
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .height(240.dp),
+            .height(240.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), MaterialTheme.shapes.large),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
         )
     ) {
         Column(
@@ -525,7 +570,7 @@ fun PgShimmerCard(modifier: Modifier = Modifier) {
                     .fillMaxWidth(0.6f)
                     .height(20.dp)
                     .background(
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
                         RoundedCornerShape(4.dp)
                     )
             )
@@ -535,7 +580,7 @@ fun PgShimmerCard(modifier: Modifier = Modifier) {
                     .fillMaxWidth(0.4f)
                     .height(14.dp)
                     .background(
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
                         RoundedCornerShape(4.dp)
                     )
             )

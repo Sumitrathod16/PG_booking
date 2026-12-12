@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CreditCard
@@ -25,12 +26,13 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,8 +71,8 @@ import com.example.ui.shared.PgEmptyState
 import com.example.ui.shared.PgErrorBanner
 import com.example.ui.shared.PropertyCoverImage
 import com.example.ui.shared.VisitStatusPill
-import com.example.ui.theme.AmberContainer
-import com.example.ui.theme.AmberGold
+import com.example.ui.theme.MutedGoldContainer
+import com.example.ui.theme.MutedGoldText
 import com.example.ui.viewmodel.UiState
 
 @Composable
@@ -189,10 +191,23 @@ fun TenantBookingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(listOf("All", "Pending/Pay", "Confirmed", "Visits")) { tab ->
+                    val isSelected = selectedTab == tab
                     FilterChip(
-                        selected = selectedTab == tab,
+                        selected = isSelected,
                         onClick = { selectedTab = tab },
-                        label = { Text(tab) }
+                        label = { Text(tab) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                            selectedBorderColor = MaterialTheme.colorScheme.primary
+                        )
                     )
                 }
             }
@@ -285,7 +300,7 @@ fun TenantBookingsScreen(
                     }
                     if (filtered.isEmpty()) {
                         PgEmptyState(
-                            icon = Icons.Filled.ReceiptLong,
+                            icon = Icons.AutoMirrored.Filled.ReceiptLong,
                             title = "No bookings yet",
                             subtitle = "Select a PG room and bed to initiate an instant booking or owner request.",
                             primaryActionLabel = "Browse PGs",
@@ -365,11 +380,11 @@ fun TenantBookingsScreen(
                                             } else {
                                                 val minsLeft = expiryMillis?.let { ((it - now) / 60_000L).coerceAtLeast(1L) }
                                                 if (minsLeft != null) {
-                                                    Surface(color = AmberContainer, shape = MaterialTheme.shapes.small) {
+                                                    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.small) {
                                                         Text(
                                                             text = "Bed locked for ~$minsLeft min(s) — pay before expiry",
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = AmberGold,
+                                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
                                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                                         )
                                                     }
@@ -405,7 +420,7 @@ fun TenantBookingsScreen(
                                                     onClick = { receiptBooking = booking },
                                                     modifier = Modifier.weight(1f)
                                                 ) {
-                                                    Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text("Receipt")
                                                 }
@@ -501,7 +516,10 @@ fun CheckoutSheet(
         Triple("NetBanking", "NetBanking", Icons.Filled.AccountBalance)
     )
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -516,8 +534,8 @@ fun CheckoutSheet(
             }
 
             Surface(
-                color = AmberContainer,
-                contentColor = AmberGold,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -550,18 +568,23 @@ fun CheckoutSheet(
 
             Text("Payment Method", style = MaterialTheme.typography.titleSmall)
             methods.forEach { (id, label, icon) ->
+                val isSelected = selectedMethod == id
                 Surface(
                     onClick = { selectedMethod = id },
                     shape = MaterialTheme.shapes.medium,
-                    color = if (selectedMethod == id) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = selectedMethod == id, onClick = { selectedMethod = id })
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                        RadioButton(selected = isSelected, onClick = { selectedMethod = id })
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(label, style = MaterialTheme.typography.bodyMedium)
                     }

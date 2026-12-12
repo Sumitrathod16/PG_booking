@@ -698,4 +698,102 @@ test("Confirmed booking refund request, admin refund settlement, and scheduled v
   );
 });
 
+test("Cloud media upload and cross-device tenant read rules", async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+  const tenantADb = testEnv.authenticatedContext(TENANT_A).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const now = pastDate(3000);
+  const sampleJpeg = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/";
+
+  // Unauthenticated read/write fails
+  await assertFails(unauthDb.collection("media").doc("med_1").get());
+  await assertFails(
+    unauthDb.collection("media").doc("med_1").set({
+      ownerId: OWNER_UID,
+      mimeType: "image/jpeg",
+      dataUri: sampleJpeg,
+      width: 800,
+      height: 600,
+      createdAt: now,
+    })
+  );
+
+  // Owner uploads compressed JPEG media document
+  await assertSucceeds(
+    ownerDb.collection("media").doc("med_1").set({
+      ownerId: OWNER_UID,
+      mimeType: "image/jpeg",
+      dataUri: sampleJpeg,
+      width: 800,
+      height: 600,
+      createdAt: now,
+    })
+  );
+
+  // Signed-in tenant can fetch specific media document by ID
+  await assertSucceeds(tenantADb.collection("media").doc("med_1").get());
+
+  // Tenant cannot list/scrape all media or delete owner media
+  await assertFails(tenantADb.collection("media").get());
+  await assertFails(tenantADb.collection("media").doc("med_1").delete());
+
+  // Invalid mime or non-JPEG prefix fails
+  await assertFails(
+    ownerDb.collection("media").doc("med_bad").set({
+      ownerId: OWNER_UID,
+      mimeType: "image/jpeg",
+      dataUri: "https://example.com/not-a-data-uri.jpg",
+      width: 800,
+      height: 600,
+      createdAt: now,
+    })
+  );
+
+  // Hotel property + Room with imageKeys succeeds
+  await assertSucceeds(
+    ownerDb.collection("properties").doc("prop_hotel_1").set({
+      ownerId: OWNER_UID,
+      ownerName: "Grand Stay",
+      name: "Oakwood Suites",
+      city: "Bengaluru",
+      locality: "Koramangala",
+      address: "80 Feet Road, Koramangala",
+      genderType: "COLIVING",
+      propertyType: "HOTEL",
+      monthlyRentStart: 18000,
+      securityDeposit: 5000,
+      instantBookingEnabled: true,
+      description: "Boutique hotel rooms and suites with daily housekeeping.",
+      amenities: ["High-Speed Wi-Fi", "Air Conditioning"],
+      houseRules: ["ID required at check-in"],
+      imageKeys: ["media:med_1"],
+      rating: 0,
+      reviewCount: 0,
+      totalBeds: 0,
+      availableBeds: 0,
+      approvalStatus: "PENDING_REVIEW",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    ownerDb.collection("properties").doc("prop_hotel_1").collection("rooms").doc("room_h1").set({
+      propertyId: "prop_hotel_1",
+      ownerId: OWNER_UID,
+      roomNumber: "Suite 301",
+      floor: "3rd Floor",
+      sharingType: "HOTEL_ROOM",
+      monthlyRent: 18000,
+      securityDeposit: 5000,
+      totalBeds: 1,
+      imageKeys: ["media:med_1", "img_room_single"],
+      propertyPublished: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
+
 

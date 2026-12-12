@@ -30,6 +30,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,8 +62,8 @@ import com.example.ui.shared.OwnerVerificationPill
 import com.example.ui.shared.PayoutStatusPill
 import com.example.ui.shared.PgCard
 import com.example.ui.shared.StatusPill
-import com.example.ui.theme.AmberContainer
-import com.example.ui.theme.AmberGold
+import com.example.ui.theme.MutedGoldContainer
+import com.example.ui.theme.MutedGoldText
 import com.example.ui.theme.SageGreen
 import com.example.ui.theme.SageGreenContainer
 import com.example.ui.viewmodel.UiState
@@ -117,11 +119,23 @@ fun AdminConsoleScreen(
                     Text("Admin Operations Console", style = MaterialTheme.typography.titleLarge)
                 }
 
-                TabRow(selectedTabIndex = selectedTab) {
+                TabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    indicator = { tabPositions ->
+                        TabRowDefaults.SecondaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                ) {
                     tabs.forEachIndexed { i, label ->
                         Tab(
                             selected = selectedTab == i,
                             onClick = { selectedTab = i },
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             text = { Text(label) }
                         )
                     }
@@ -474,8 +488,8 @@ private fun AdminPayoutsAndMonitorTab(
                     val refunded = pay.verificationStatus == "REFUNDED"
                     StatusPill(
                         text = pay.verificationStatus,
-                        containerColor = if (refunded) AmberContainer else SageGreenContainer,
-                        contentColor = if (refunded) AmberGold else SageGreen
+                        containerColor = if (refunded) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = if (refunded) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }

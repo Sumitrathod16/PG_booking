@@ -1,5 +1,7 @@
 package com.example.ui.owner
 
+import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -74,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -89,6 +92,7 @@ import com.example.data.model.OwnerProfile
 import com.example.data.model.PgCatalog
 import com.example.data.model.PgFormatters
 import com.example.data.model.Property
+import com.example.data.model.PropertyType
 import com.example.data.model.Room
 import com.example.data.model.SharingType
 import com.example.ui.shared.ApprovalStatusPill
@@ -98,11 +102,12 @@ import com.example.ui.shared.PgEmptyState
 import com.example.ui.shared.PgErrorBanner
 import com.example.ui.shared.PropertyCoverImage
 import com.example.ui.shared.StatusPill
-import com.example.ui.theme.AmberGold
+import com.example.ui.theme.DeepTeal
+import com.example.ui.theme.MutedGoldContainer
+import com.example.ui.theme.MutedGoldText
 import com.example.ui.theme.RoseAlert
 import com.example.ui.theme.RoseContainer
 import com.example.ui.theme.SageGreen
-import com.example.ui.theme.TerracottaPrimary
 import com.example.ui.viewmodel.UiState
 
 @Composable
@@ -150,11 +155,7 @@ fun OwnerDashboardScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary.copy(alpha = 0.88f))
-                            )
-                        )
+                        .background(MaterialTheme.colorScheme.primary)
                         .padding(horizontal = 20.dp)
                         .padding(top = 20.dp, bottom = 28.dp)
                 ) {
@@ -221,9 +222,9 @@ fun OwnerDashboardScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text("Occupancy", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = SageGreen, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("$occupancyRate%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = SageGreen)
+                                        Text("$occupancyRate%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -248,7 +249,7 @@ fun OwnerDashboardScreen(
                                 if (ownerProfile != null) {
                                     OwnerVerificationPill(ownerProfile.statusEnum)
                                 } else {
-                                    StatusPill("Action Required", RoseContainer, RoseAlert)
+                                    StatusPill("Action Required", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
                                 }
                             }
                             Text(
@@ -285,7 +286,7 @@ fun OwnerDashboardScreen(
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         KpiBox("Properties", "${properties.size}", Modifier.weight(1f))
-                        KpiBox("Beds Available", "$openBeds / $totalBeds", Modifier.weight(1f), highlightColor = SageGreen)
+                        KpiBox("Beds Available", "$openBeds / $totalBeds", Modifier.weight(1f), highlightColor = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -387,7 +388,7 @@ fun OwnerDashboardScreen(
 }
 
 @Composable
-private fun KpiBox(label: String, value: String, modifier: Modifier = Modifier, highlightColor: Color = TerracottaPrimary) {
+private fun KpiBox(label: String, value: String, modifier: Modifier = Modifier, highlightColor: Color = MaterialTheme.colorScheme.primary) {
     PgCard(modifier = modifier) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -446,6 +447,8 @@ fun OwnerPropertiesScreen(
     propertiesState: UiState<List<Property>>,
     ownerName: String,
     actionBusy: Boolean,
+    mediaUploading: Boolean = false,
+    onUploadPhotos: (Context, List<Uri>, Int, (List<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onCreateProperty: (
         ownerName: String,
         name: String,
@@ -453,6 +456,7 @@ fun OwnerPropertiesScreen(
         locality: String,
         address: String,
         genderType: GenderType,
+        propertyType: PropertyType,
         rent: Long,
         deposit: Long,
         instant: Boolean,
@@ -577,8 +581,10 @@ fun OwnerPropertiesScreen(
         PropertyEditorSheet(
             existing = null,
             actionBusy = actionBusy,
-            onSave = { n, c, l, a, g, r, d, inst, desc, am, rules, imgs ->
-                onCreateProperty(ownerName, n, c, l, a, g, r, d, inst, desc, am, rules, imgs)
+            mediaUploading = mediaUploading,
+            onUploadPhotos = onUploadPhotos,
+            onSave = { n, c, l, a, g, pt, r, d, inst, desc, am, rules, imgs ->
+                onCreateProperty(ownerName, n, c, l, a, g, pt, r, d, inst, desc, am, rules, imgs)
                 showCreateSheet = false
             },
             onDismiss = { showCreateSheet = false }
@@ -591,15 +597,19 @@ fun OwnerPropertiesScreen(
 private fun PropertyEditorSheet(
     existing: Property?,
     actionBusy: Boolean,
-    onSave: (String, String, String, String, GenderType, Long, Long, Boolean, String, List<String>, List<String>, List<String>) -> Unit,
+    mediaUploading: Boolean = false,
+    onUploadPhotos: (Context, List<Uri>, Int, (List<String>) -> Unit) -> Unit,
+    onSave: (String, String, String, String, GenderType, PropertyType, Long, Long, Boolean, String, List<String>, List<String>, List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val isEditing = existing != null
     var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
     var city by remember(existing?.id) { mutableStateOf(existing?.city ?: "Bengaluru") }
     var locality by remember(existing?.id) { mutableStateOf(existing?.locality ?: "") }
     var address by remember(existing?.id) { mutableStateOf(existing?.address ?: "") }
     var gender by remember(existing?.id) { mutableStateOf(existing?.genderEnum ?: GenderType.COLIVING) }
+    var propertyType by remember(existing?.id) { mutableStateOf(existing?.propertyTypeEnum ?: PropertyType.PG) }
     var rent by remember(existing?.id) { mutableStateOf((existing?.monthlyRentStart ?: 12500L).toString()) }
     var deposit by remember(existing?.id) { mutableStateOf((existing?.securityDeposit ?: 15000L).toString()) }
     var instantBooking by remember(existing?.id) { mutableStateOf(existing?.instantBookingEnabled ?: true) }
@@ -624,13 +634,20 @@ private fun PropertyEditorSheet(
         }
     }
 
+    var customImageUrl by remember { mutableStateOf("") }
+    var imageUrlError by remember { mutableStateOf<String?>(null) }
+
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5)
     ) { uris ->
-        uris.forEach { uri ->
-            val str = uri.toString()
-            if (selectedImages.size < 8 && !selectedImages.contains(str)) {
-                selectedImages.add(0, str)
+        val remaining = (8 - selectedImages.size).coerceAtLeast(0)
+        if (uris.isNotEmpty() && remaining > 0) {
+            onUploadPhotos(context, uris, remaining) { uploadedKeys ->
+                uploadedKeys.asReversed().forEach { key ->
+                    if (selectedImages.size < 8 && !selectedImages.contains(key)) {
+                        selectedImages.add(0, key)
+                    }
+                }
             }
         }
     }
@@ -645,7 +662,10 @@ private fun PropertyEditorSheet(
         parsedDeposit in 0L..500000L &&
         description.trim().length >= 5
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -703,6 +723,11 @@ private fun PropertyEditorSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Pricing & Category", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PropertyType.entries.forEach { pt ->
+                        FilterChip(selected = propertyType == pt, onClick = { propertyType = pt }, label = { Text(pt.label) })
+                    }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GenderType.entries.forEach { g ->
                         FilterChip(selected = gender == g, onClick = { gender = g }, label = { Text(g.label) })
@@ -824,7 +849,7 @@ private fun PropertyEditorSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(
                         onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        enabled = selectedImages.size < 8,
+                        enabled = !mediaUploading && selectedImages.size < 8,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -832,7 +857,15 @@ private fun PropertyEditorSheet(
                             .testTag("pick_property_photos_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Pick property photos", tint = MaterialTheme.colorScheme.primary)
+                            if (mediaUploading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Pick property photos", tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -861,6 +894,79 @@ private fun PropertyEditorSheet(
                         }
                     }
                 }
+                if (mediaUploading) {
+                    Text(
+                        text = "Compressing & uploading selected photos to cloud storage...",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = "Preset Gallery",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val presetLabels = mapOf(
+                        "img_room_single" to "Single Room",
+                        "img_room_twin" to "Twin Room",
+                        "img_common_lounge" to "Lounge",
+                        "img_hero_banner" to "Courtyard"
+                    )
+                    items(PgCatalog.presetImageKeys) { presetKey ->
+                        val active = selectedImages.contains(presetKey)
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                if (active && selectedImages.size > 1) {
+                                    selectedImages.remove(presetKey)
+                                } else if (!active && selectedImages.size < 8) {
+                                    selectedImages.add(presetKey)
+                                }
+                            },
+                            label = { Text(presetLabels[presetKey] ?: presetKey) }
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    OutlinedTextField(
+                        value = customImageUrl,
+                        onValueChange = {
+                            customImageUrl = it.take(300)
+                            imageUrlError = null
+                        },
+                        label = { Text("Shareable photo URL (https://...)") },
+                        placeholder = { Text("https://images.example.com/pg-room.jpg") },
+                        isError = imageUrlError != null,
+                        supportingText = imageUrlError?.let { msg -> { Text(msg) } },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("property_image_url_input")
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val cleanUrl = customImageUrl.trim()
+                            when {
+                                !cleanUrl.startsWith("https://", ignoreCase = true) ->
+                                    imageUrlError = "URL must start with https://"
+                                cleanUrl.length > 300 ->
+                                    imageUrlError = "URL must be 300 characters or fewer"
+                                selectedImages.contains(cleanUrl) ->
+                                    imageUrlError = "Photo already added"
+                                selectedImages.size < 8 -> {
+                                    selectedImages.add(0, cleanUrl)
+                                    customImageUrl = ""
+                                    imageUrlError = null
+                                }
+                            }
+                        },
+                        enabled = customImageUrl.isNotBlank() && selectedImages.size < 8,
+                        modifier = Modifier.padding(top = 6.dp)
+                    ) {
+                        Text("Add")
+                    }
+                }
             }
 
             if (!isFormValid) {
@@ -879,6 +985,7 @@ private fun PropertyEditorSheet(
                         locality.trim(),
                         address.trim(),
                         gender,
+                        propertyType,
                         parsedRent,
                         parsedDeposit,
                         instantBooking,
@@ -888,7 +995,7 @@ private fun PropertyEditorSheet(
                         selectedImages.take(8).ifEmpty { listOf("img_room_single") }
                     )
                 },
-                enabled = !actionBusy && isFormValid,
+                enabled = !actionBusy && !mediaUploading && isFormValid,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
@@ -908,6 +1015,8 @@ fun OwnerInventoryScreen(
     roomsState: UiState<List<Room>>,
     bedsState: UiState<List<Bed>>,
     actionBusy: Boolean,
+    mediaUploading: Boolean = false,
+    onUploadPhotos: (Context, List<Uri>, Int, (List<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onBack: () -> Unit,
     onUpdateProperty: (
         name: String,
@@ -915,6 +1024,7 @@ fun OwnerInventoryScreen(
         locality: String,
         address: String,
         genderType: GenderType,
+        propertyType: PropertyType,
         rent: Long,
         deposit: Long,
         instant: Boolean,
@@ -1025,10 +1135,10 @@ fun OwnerInventoryScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     roomBeds.forEach { bed ->
-                                        val color = when (bed.statusEnum) {
-                                            BedStatus.AVAILABLE -> SageGreen
-                                            BedStatus.RESERVED -> AmberGold
-                                            else -> RoseAlert
+                                        val (color, bgColor) = when (bed.statusEnum) {
+                                            BedStatus.AVAILABLE -> MaterialTheme.colorScheme.onPrimaryContainer to MaterialTheme.colorScheme.primaryContainer
+                                            BedStatus.RESERVED -> MaterialTheme.colorScheme.onTertiaryContainer to MaterialTheme.colorScheme.tertiaryContainer
+                                            else -> MaterialTheme.colorScheme.onErrorContainer to MaterialTheme.colorScheme.errorContainer
                                         }
                                         Surface(
                                             onClick = {
@@ -1041,8 +1151,8 @@ fun OwnerInventoryScreen(
                                             },
                                             enabled = !actionBusy,
                                             shape = RoundedCornerShape(12.dp),
-                                            border = BorderStroke(1.dp, color.copy(alpha = 0.7f)),
-                                            color = color.copy(alpha = 0.12f),
+                                            border = BorderStroke(1.dp, color.copy(alpha = 0.65f)),
+                                            color = bgColor,
                                             modifier = Modifier.testTag("owner_bed_chip_${bed.id}")
                                         ) {
                                             Row(
@@ -1073,8 +1183,10 @@ fun OwnerInventoryScreen(
         PropertyEditorSheet(
             existing = property,
             actionBusy = actionBusy,
-            onSave = { n, c, l, a, g, r, d, inst, desc, am, rules, imgs ->
-                onUpdateProperty(n, c, l, a, g, r, d, inst, desc, am, rules, imgs)
+            mediaUploading = mediaUploading,
+            onUploadPhotos = onUploadPhotos,
+            onSave = { n, c, l, a, g, pt, r, d, inst, desc, am, rules, imgs ->
+                onUpdateProperty(n, c, l, a, g, pt, r, d, inst, desc, am, rules, imgs)
                 showEditPropertySheet = false
             },
             onDismiss = { showEditPropertySheet = false }

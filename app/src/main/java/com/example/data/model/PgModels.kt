@@ -111,10 +111,18 @@ enum class GenderType(val label: String) {
     COLIVING("Co-living")
 }
 
+enum class PropertyType(val label: String) {
+    PG("PG / Hostel"),
+    ROOMS("Private Rooms"),
+    HOTEL("Hotel Rooms")
+}
+
 enum class SharingType(val label: String, val defaultBeds: Int) {
     SINGLE("Single", 1),
     TWIN("Twin Sharing", 2),
-    TRIPLE("Triple Sharing", 3)
+    TRIPLE("Triple Sharing", 3),
+    PRIVATE_ROOM("Private Room", 1),
+    HOTEL_ROOM("Hotel Room", 1)
 }
 
 enum class BedStatus(val label: String) {
@@ -247,6 +255,7 @@ data class Property(
     val lat: Double = 0.0,
     val lng: Double = 0.0,
     val genderType: String = GenderType.COLIVING.name,
+    val propertyType: String = PropertyType.PG.name,
     val monthlyRentStart: Long = 0L,
     val securityDeposit: Long = 0L,
     val noticePeriodDays: Int = 30,
@@ -265,6 +274,7 @@ data class Property(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val genderEnum: GenderType get() = safeEnum(genderType, GenderType.COLIVING)
+    val propertyTypeEnum: PropertyType get() = safeEnum(propertyType, PropertyType.PG)
     val approvalEnum: ApprovalStatus get() = safeEnum(approvalStatus, ApprovalStatus.PENDING_REVIEW)
 }
 
@@ -280,6 +290,7 @@ data class Room(
     val monthlyRent: Long = 0L,
     val securityDeposit: Long = 0L,
     val totalBeds: Long = 1L,
+    val imageKeys: List<String> = emptyList(),
     val propertyPublished: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null

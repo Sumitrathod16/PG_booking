@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.model.ApprovalStatus
+import com.example.data.model.AuthInputValidator
 import com.example.data.model.Bed
 import com.example.data.model.BedStatus
 import com.example.data.model.Booking
@@ -167,9 +168,16 @@ class TenantRepository(
         return try {
             val cleanName = displayName.trim().take(80)
             require(cleanName.isNotEmpty()) { "Display name is required" }
+            val rawPhone = phone?.trim()?.takeIf { it.isNotEmpty() }
+            val normalizedPhone = if (rawPhone != null) {
+                AuthInputValidator.normalizeE164Phone(rawPhone)
+                    ?: throw IllegalArgumentException("Enter a valid 10-digit mobile number or E.164 format.")
+            } else {
+                null
+            }
             val updates = mutableMapOf<String, Any?>(
                 "displayName" to cleanName,
-                "phone" to phone?.trim()?.takeIf { it.isNotEmpty() }?.take(20),
+                "phone" to normalizedPhone,
                 "city" to city?.trim()?.takeIf { it.isNotEmpty() }?.take(60),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -360,6 +368,42 @@ class TenantRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markAllNotificationsRead(unreadIds: List<String>): Result<Unit> {
+        if (unreadIds.isEmpty()) return Result.success(Unit)
+        return try {
+            requireUserId()
+            val batch = db.batch()
+            unreadIds.take(400).forEach { id ->
+                batch.update(db.collection("notifications").document(id), mapOf("read" to true))
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "notifications")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearReadNotifications(readIds: List<String>): Result<Unit> {
+        if (readIds.isEmpty()) return Result.success(Unit)
+        return try {
+            requireUserId()
+            val batch = db.batch()
+            readIds.take(400).forEach { id ->
+                batch.delete(db.collection("notifications").document(id))
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "notifications")
             Result.failure(e)
         }
     }

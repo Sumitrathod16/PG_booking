@@ -1,5 +1,7 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.ApprovalStatus
@@ -14,9 +16,11 @@ import com.example.data.model.Payment
 import com.example.data.model.PayoutRecord
 import com.example.data.model.PlatformConfig
 import com.example.data.model.Property
+import com.example.data.model.PropertyType
 import com.example.data.model.Room
 import com.example.data.model.SharingType
 import com.example.data.model.VisitRequest
+import com.example.data.repository.MediaRepository
 import com.example.data.repository.OwnerAndAdminRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -33,6 +37,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalCoroutinesApi::class)
 class OwnerAdminViewModel(
     private val repo: OwnerAndAdminRepository,
+    private val mediaRepo: MediaRepository,
     private val currentUserId: String
 ) : ViewModel() {
 
@@ -40,6 +45,9 @@ class OwnerAdminViewModel(
     private val _adminEnabled = MutableStateFlow(false)
     private val _actionBusy = MutableStateFlow(false)
     val actionBusy: StateFlow<Boolean> = _actionBusy.asStateFlow()
+
+    private val _mediaUploading = MutableStateFlow(false)
+    val mediaUploading: StateFlow<Boolean> = _mediaUploading.asStateFlow()
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events = _events.asSharedFlow()
@@ -143,6 +151,29 @@ class OwnerAdminViewModel(
         }
     }
 
+    fun uploadPickedPhotos(
+        context: Context,
+        uris: List<Uri>,
+        maxCount: Int,
+        onUploaded: (List<String>) -> Unit
+    ) {
+        if (uris.isEmpty() || maxCount <= 0) return
+        viewModelScope.launch {
+            _mediaUploading.value = true
+            mediaRepo.uploadPickedImages(context, uris, maxCount)
+                .onSuccess { keys ->
+                    if (keys.isNotEmpty()) {
+                        onUploaded(keys)
+                        _events.tryEmit("Uploaded ${keys.size} photo(s) to cloud storage.")
+                    }
+                }
+                .onFailure {
+                    _events.tryEmit(it.localizedMessage ?: "Could not upload selected photo(s).")
+                }
+            _mediaUploading.value = false
+        }
+    }
+
     fun createProperty(
         ownerName: String,
         name: String,
@@ -150,6 +181,7 @@ class OwnerAdminViewModel(
         locality: String,
         address: String,
         genderType: GenderType,
+        propertyType: PropertyType = PropertyType.PG,
         monthlyRentStart: Long,
         securityDeposit: Long,
         instantBookingEnabled: Boolean,
@@ -162,9 +194,20 @@ class OwnerAdminViewModel(
         viewModelScope.launch {
             _actionBusy.value = true
             repo.createProperty(
-                ownerName, name, city, locality, address, genderType,
-                monthlyRentStart, securityDeposit, instantBookingEnabled,
-                description, amenities, houseRules, imageKeys
+                ownerName = ownerName,
+                name = name,
+                city = city,
+                locality = locality,
+                address = address,
+                genderType = genderType,
+                propertyType = propertyType,
+                monthlyRentStart = monthlyRentStart,
+                securityDeposit = securityDeposit,
+                instantBookingEnabled = instantBookingEnabled,
+                description = description,
+                amenities = amenities,
+                houseRules = houseRules,
+                imageKeys = imageKeys
             )
                 .onSuccess { id ->
                     _events.tryEmit("Property created! Add rooms & beds, then await Admin approval.")
@@ -182,6 +225,7 @@ class OwnerAdminViewModel(
         locality: String,
         address: String,
         genderType: GenderType,
+        propertyType: PropertyType = PropertyType.PG,
         monthlyRentStart: Long,
         securityDeposit: Long,
         instantBookingEnabled: Boolean,
@@ -193,9 +237,20 @@ class OwnerAdminViewModel(
         viewModelScope.launch {
             _actionBusy.value = true
             repo.updateProperty(
-                property, name, city, locality, address, genderType,
-                monthlyRentStart, securityDeposit, instantBookingEnabled,
-                description, amenities, houseRules, imageKeys
+                property = property,
+                name = name,
+                city = city,
+                locality = locality,
+                address = address,
+                genderType = genderType,
+                propertyType = propertyType,
+                monthlyRentStart = monthlyRentStart,
+                securityDeposit = securityDeposit,
+                instantBookingEnabled = instantBookingEnabled,
+                description = description,
+                amenities = amenities,
+                houseRules = houseRules,
+                imageKeys = imageKeys
             )
                 .onSuccess { _events.tryEmit("Listing details updated!") }
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to update property") }

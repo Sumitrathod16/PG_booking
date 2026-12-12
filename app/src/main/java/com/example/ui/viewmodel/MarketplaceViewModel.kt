@@ -256,6 +256,30 @@ class MarketplaceViewModel(
         }
     }
 
+    fun markAllNotificationsRead() {
+        val unreadIds = ((notificationsState.value as? UiState.Success)?.data.orEmpty())
+            .filter { !it.read }
+            .map { it.id }
+        if (unreadIds.isEmpty()) return
+        viewModelScope.launch {
+            tenantRepo.markAllNotificationsRead(unreadIds)
+                .onSuccess { _events.tryEmit("All notifications marked as read") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to update notifications") }
+        }
+    }
+
+    fun clearReadNotifications() {
+        val readIds = ((notificationsState.value as? UiState.Success)?.data.orEmpty())
+            .filter { it.read }
+            .map { it.id }
+        if (readIds.isEmpty()) return
+        viewModelScope.launch {
+            tenantRepo.clearReadNotifications(readIds)
+                .onSuccess { _events.tryEmit("Cleared read notifications") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to clear notifications") }
+        }
+    }
+
     fun toggleCompareProperty(propertyId: String) {
         val current = _comparePropertyIds.value
         if (current.contains(propertyId)) {

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -79,8 +80,10 @@ import com.example.ui.shared.PgEmptyState
 import com.example.ui.shared.PgErrorBanner
 import com.example.ui.shared.PgShimmerCard
 import com.example.ui.shared.PropertyCoverImage
-import com.example.ui.theme.AmberContainer
-import com.example.ui.theme.AmberGold
+import com.example.ui.theme.CharcoalNavy
+import com.example.ui.theme.MutedGold
+import com.example.ui.theme.MutedGoldContainer
+import com.example.ui.theme.MutedGoldText
 import com.example.ui.theme.SageGreen
 import com.example.ui.theme.SageGreenContainer
 import com.example.ui.viewmodel.ExploreFilter
@@ -179,27 +182,45 @@ fun TenantExploreScreen(
                         OutlinedButton(
                             onClick = onSwitchToOwner,
                             shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                contentColor = MaterialTheme.colorScheme.primary
+                            ),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier.testTag("switch_owner_mode_button")
                         ) {
-                            Text("Owner Mode", style = MaterialTheme.typography.labelSmall)
+                            Text("Owner Mode", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                         }
 
-                        IconButton(
+                        Surface(
                             onClick = onOpenNotifications,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .size(48.dp)
-                                .background(MaterialTheme.colorScheme.surface, CircleShape)
                                 .testTag("notifications_button")
                         ) {
-                            BadgedBox(
-                                badge = {
-                                    if (unreadNotificationCount > 0) {
-                                        Badge { Text(unreadNotificationCount.toString()) }
+                            Box(contentAlignment = Alignment.Center) {
+                                BadgedBox(
+                                    badge = {
+                                        if (unreadNotificationCount > 0) {
+                                            Badge(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                            ) {
+                                                Text(unreadNotificationCount.toString())
+                                            }
+                                        }
                                     }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Notifications,
+                                        contentDescription = "Notifications",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
-                            ) {
-                                Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
                             }
                         }
                     }
@@ -257,8 +278,8 @@ fun TenantExploreScreen(
                                 badge = {
                                     if (activeFilterCount > 0) {
                                         Badge(
-                                            containerColor = MaterialTheme.colorScheme.secondary,
-                                            contentColor = MaterialTheme.colorScheme.onSecondary
+                                            containerColor = MaterialTheme.colorScheme.tertiary,
+                                            contentColor = MaterialTheme.colorScheme.onTertiary
                                         ) {
                                             Text(activeFilterCount.toString())
                                         }
@@ -279,14 +300,23 @@ fun TenantExploreScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(PgCatalog.cities) { city ->
+                        val isSelected = filter.selectedCity == city
                         FilterChip(
-                            selected = filter.selectedCity == city,
+                            selected = isSelected,
                             onClick = { onUpdateFilter { it.copy(selectedCity = city) } },
                             label = { Text(city) },
                             shape = RoundedCornerShape(10.dp),
                             colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 selectedLabelColor = MaterialTheme.colorScheme.primary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                                selectedBorderColor = MaterialTheme.colorScheme.primary
                             ),
                             modifier = Modifier.testTag("city_chip_$city")
                         )
@@ -428,7 +458,10 @@ fun TenantExploreScreen(
     }
 
     if (showFilterSheet) {
-        ModalBottomSheet(onDismissRequest = { showFilterSheet = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
             FilterContent(
                 filter = filter,
                 onUpdateFilter = onUpdateFilter,
@@ -438,7 +471,10 @@ fun TenantExploreScreen(
     }
 
     if (showCompareSheet && comparedProperties.size >= 2) {
-        ModalBottomSheet(onDismissRequest = { showCompareSheet = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { showCompareSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
             ComparePropertiesSheet(
                 properties = comparedProperties,
                 onOpenProperty = { propId ->
@@ -687,7 +723,7 @@ fun PropertyDiscoveryCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(215.dp)
+                .height(220.dp)
         ) {
             PropertyCoverImage(
                 imageKey = property.imageKeys.firstOrNull() ?: "img_room_single",
@@ -700,7 +736,7 @@ fun PropertyDiscoveryCard(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.65f))
+                            listOf(Color.Transparent, Color.Transparent, CharcoalNavy.copy(alpha = 0.72f))
                         )
                     )
             )
@@ -712,9 +748,9 @@ fun PropertyDiscoveryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(
-                        color = Color.Black.copy(alpha = 0.78f),
+                        color = CharcoalNavy.copy(alpha = 0.86f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
@@ -749,6 +785,31 @@ fun PropertyDiscoveryCard(
                             }
                         }
                     }
+                    if (property.rating >= 4.5 && property.reviewCount > 0) {
+                        Surface(
+                            color = MutedGold,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Star,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(11.dp),
+                                    tint = CharcoalNavy
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = "TOP RATED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CharcoalNavy,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
 
                 IconButton(
@@ -767,7 +828,7 @@ fun PropertyDiscoveryCard(
                             Icon(
                                 imageVector = if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                 contentDescription = if (isSaved) "Remove ${property.name} from saved" else "Save ${property.name}",
-                                tint = if (isSaved) MaterialTheme.colorScheme.primary else Color.Black,
+                                tint = if (isSaved) MaterialTheme.colorScheme.primary else CharcoalNavy,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -815,7 +876,7 @@ fun PropertyDiscoveryCard(
                 )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = MutedGold, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = if (property.reviewCount > 0) "${property.rating}" else "New",
@@ -847,8 +908,8 @@ fun PropertyDiscoveryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val availColor = if (property.availableBeds > 0) SageGreen else AmberGold
-                val availBg = if (property.availableBeds > 0) SageGreenContainer else AmberContainer
+                val availColor = if (property.availableBeds > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
+                val availBg = if (property.availableBeds > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer
 
                 Surface(
                     color = availBg,
@@ -874,6 +935,13 @@ fun PropertyDiscoveryCard(
                         )
                     },
                     label = { Text(if (isCompared) "Compared" else "Compare") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.primary,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.primary
+                    ),
                     border = BorderStroke(
                         1.dp,
                         if (isCompared) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline

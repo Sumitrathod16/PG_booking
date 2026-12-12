@@ -2,32 +2,34 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary Palette: Muted Terracotta + Warm Off-White + Charcoal
-val TerracottaPrimary = Color(0xFFC25E41)
-val TerracottaDark = Color(0xFF9E452C)
-val TerracottaContainer = Color(0xFFF9E6DF)
-val OnTerracottaContainer = Color(0xFF5D2111)
+// Official Brand Palette
+val DeepTeal = Color(0xFF176B63)
+val DeepTealDark = Color(0xFF10504A)
+val WarmOffWhite = Color(0xFFF7F6F0)
+val CharcoalNavy = Color(0xFF20343B)
+val SoftMint = Color(0xFFE4EFEB)
+val MutedGold = Color(0xFFD6A66B)
 
-val WarmOffWhite = Color(0xFFFBF9F6)
-val WarmSandSurface = Color(0xFFF3EFE9)
+// Neutral & Accessible Supporting Tokens
 val CrispWhiteCard = Color(0xFFFFFFFF)
-val WarmOutline = Color(0xFFDAD1C5)
+val SoftMintBorder = Color(0xFFCDE0D9)
+val WarmOutline = Color(0xFFD6DCD6)
+val MutedSlateText = Color(0xFF4D6268)
 
-val CharcoalText = Color(0xFF1E2229)
-val SlateMutedText = Color(0xFF4B515D)
+// Semantic Status & Gold Accent Contrast Tokens
+val SageGreen = Color(0xFF176B63)
+val SageGreenContainer = Color(0xFFE4EFEB)
+val MutedGoldContainer = Color(0xFFF6EFE4)
+val MutedGoldText = Color(0xFF735022)
+val RoseAlert = Color(0xFFB83B3B)
+val RoseContainer = Color(0xFFFCECEC)
 
-// Semantic Status Colors
-val SageGreen = Color(0xFF2E7D5B)
-val SageGreenContainer = Color(0xFFE4F3EC)
-val AmberGold = Color(0xFFB45309)
-val AmberContainer = Color(0xFFFEF3C7)
-val RoseAlert = Color(0xFFBA3B3B)
-val RoseContainer = Color(0xFFFCE8E8)
-
-// Dark Theme Palette
-val DarkBackground = Color(0xFF15171B)
-val DarkSurface = Color(0xFF1E2228)
-val DarkCard = Color(0xFF262B33)
-val DarkOutline = Color(0xFF39404A)
-val DarkTerracotta = Color(0xFFE58A6E)
-val DarkTerracottaContainer = Color(0xFF522316)
+// Dark Theme Palette (harmonized with Deep Teal, Charcoal Navy, Soft Mint & Muted Gold)
+val DarkBackground = Color(0xFF131D21)
+val DarkSurface = Color(0xFF1A272C)
+val DarkCard = Color(0xFF213138)
+val DarkOutline = Color(0xFF33474F)
+val DarkDeepTeal = Color(0xFF4FB3A8)
+val DarkSoftMint = Color(0xFF1C3834)
+val DarkMutedGoldContainer = Color(0xFF3B2F21)
+val DarkMutedGoldText = Color(0xFFE6BE8A)

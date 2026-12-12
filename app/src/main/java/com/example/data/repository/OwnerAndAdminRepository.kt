@@ -16,6 +16,7 @@ import com.example.data.model.PayoutStatus
 import com.example.data.model.PgCatalog
 import com.example.data.model.PlatformConfig
 import com.example.data.model.Property
+import com.example.data.model.PropertyType
 import com.example.data.model.Room
 import com.example.data.model.SettlementStatus
 import com.example.data.model.SharingType
@@ -191,6 +192,7 @@ class OwnerAndAdminRepository(
         locality: String,
         address: String,
         genderType: GenderType,
+        propertyType: PropertyType = PropertyType.PG,
         monthlyRentStart: Long,
         securityDeposit: Long,
         instantBookingEnabled: Boolean,
@@ -210,7 +212,10 @@ class OwnerAndAdminRepository(
             require(description.trim().length >= 5) { "Description must be at least 5 characters" }
 
             val propRef = db.collection("properties").document()
-            val images = imageKeys.ifEmpty { listOf("img_room_single", "img_common_lounge") }.take(8)
+            val images = imageKeys.map { it.trim() }
+                .filter { it.isNotEmpty() && it.length <= 300 }
+                .ifEmpty { listOf("img_room_single", "img_common_lounge") }
+                .take(8)
             val payload = mapOf(
                 "ownerId" to uid,
                 "ownerName" to ownerName.ifBlank { "PG Owner" }.take(80),
@@ -219,6 +224,7 @@ class OwnerAndAdminRepository(
                 "locality" to locality.trim().take(80),
                 "address" to address.trim().take(240),
                 "genderType" to genderType.name,
+                "propertyType" to propertyType.name,
                 "monthlyRentStart" to monthlyRentStart,
                 "securityDeposit" to securityDeposit,
                 "instantBookingEnabled" to instantBookingEnabled,
@@ -251,6 +257,7 @@ class OwnerAndAdminRepository(
         locality: String,
         address: String,
         genderType: GenderType,
+        propertyType: PropertyType = PropertyType.PG,
         monthlyRentStart: Long,
         securityDeposit: Long,
         instantBookingEnabled: Boolean,
@@ -271,7 +278,10 @@ class OwnerAndAdminRepository(
             require(securityDeposit in 0L..500000L) { "Deposit out of range" }
             require(description.trim().length >= 5) { "Description must be at least 5 characters" }
 
-            val images = imageKeys.ifEmpty { listOf("img_room_single") }.take(8)
+            val images = imageKeys.map { it.trim() }
+                .filter { it.isNotEmpty() && it.length <= 300 }
+                .ifEmpty { listOf("img_room_single") }
+                .take(8)
             db.collection("properties").document(property.id).update(
                 mapOf(
                     "name" to name.trim().take(120),
@@ -279,6 +289,7 @@ class OwnerAndAdminRepository(
                     "locality" to locality.trim().take(80),
                     "address" to address.trim().take(240),
                     "genderType" to genderType.name,
+                    "propertyType" to propertyType.name,
                     "monthlyRentStart" to monthlyRentStart,
                     "securityDeposit" to securityDeposit,
                     "instantBookingEnabled" to instantBookingEnabled,
@@ -304,7 +315,8 @@ class OwnerAndAdminRepository(
         floor: String,
         sharingType: SharingType,
         monthlyRent: Long,
-        securityDeposit: Long
+        securityDeposit: Long,
+        imageKeys: List<String> = emptyList()
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "properties/${property.id}/rooms"
@@ -314,6 +326,10 @@ class OwnerAndAdminRepository(
             val cleanFloor = floor.trim().ifBlank { "1st Floor" }.take(20)
             require(cleanRoom.isNotEmpty()) { "Room number is required" }
             require(monthlyRent in 1000L..250000L) { "Rent must be ₹1,000–₹2,50,000" }
+
+            val cleanImages = imageKeys.map { it.trim() }
+                .filter { it.isNotEmpty() && it.length <= 300 }
+                .take(6)
 
             val propRef = db.collection("properties").document(property.id)
             val roomRef = propRef.collection("rooms").document()
@@ -332,6 +348,7 @@ class OwnerAndAdminRepository(
                     "monthlyRent" to monthlyRent,
                     "securityDeposit" to securityDeposit,
                     "totalBeds" to bedCount,
+                    "imageKeys" to cleanImages,
                     "propertyPublished" to published,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -375,6 +392,71 @@ class OwnerAndAdminRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateRoom(
+        property: Property,
+        room: Room,
+        roomNumber: String,
+        floor: String,
+        monthlyRent: Long,
+        securityDeposit: Long,
+        imageKeys: List<String>
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "properties/${property.id}/rooms/${room.id}"
+        return try {
+            require(property.ownerId == uid && room.ownerId == uid) { "Only property owner can edit this room" }
+            val cleanRoom = roomNumber.trim().take(20)
+            val cleanFloor = floor.trim().ifBlank { "1st Floor" }.take(20)
+            require(cleanRoom.isNotEmpty()) { "Room number is required" }
+            require(monthlyRent in 1000L..250000L) { "Rent must be ₹1,000–₹2,50,000" }
+            require(securityDeposit in 0L..500000L) { "Deposit out of range" }
+
+            val cleanImages = imageKeys.map { it.trim() }
+                .filter { it.isNotEmpty() && it.length <= 300 }
+                .take(6)
+
+            val propRef = db.collection("properties").document(property.id)
+            val roomRef = propRef.collection("rooms").document(room.id)
+            val bedsSnap = propRef.collection("beds")
+                .whereEqualTo("ownerId", uid)
+                .get()
+                .await()
+
+            val batch = db.batch()
+            batch.update(
+                roomRef,
+                mapOf(
+                    "roomNumber" to cleanRoom,
+                    "floor" to cleanFloor,
+                    "monthlyRent" to monthlyRent,
+                    "securityDeposit" to securityDeposit,
+                    "imageKeys" to cleanImages,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            bedsSnap.documents
+                .filter { it.getString("roomId") == room.id }
+                .forEach { bedDoc ->
+                    batch.update(
+                        bedDoc.reference,
+                        mapOf(
+                            "roomNumber" to cleanRoom,
+                            "monthlyRent" to monthlyRent,
+                            "securityDeposit" to securityDeposit,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -976,14 +1058,15 @@ class OwnerAndAdminRepository(
         return try {
             val batch = db.batch()
             val samples = listOf(
-                Triple("Indiranagar Courtyard Living", "Bengaluru", "Indiranagar") to Triple(GenderType.COLIVING, 14500L, true),
-                Triple("Koregaon Park Terracotta Stay", "Pune", "Koregaon Park") to Triple(GenderType.GIRLS, 11800L, false),
-                Triple("Hitech Studio & Pod PG", "Hyderabad", "Madhapur") to Triple(GenderType.BOYS, 10500L, true)
+                Triple("Indiranagar Courtyard Living", "Bengaluru", "Indiranagar") to Triple(GenderType.COLIVING, 14500L, PropertyType.PG),
+                Triple("Koregaon Park Terracotta Stay", "Pune", "Koregaon Park") to Triple(GenderType.GIRLS, 11800L, PropertyType.ROOMS),
+                Triple("Hitech Boutique Suites & Rooms", "Hyderabad", "Madhapur") to Triple(GenderType.COLIVING, 16500L, PropertyType.HOTEL)
             )
             samples.forEachIndexed { idx, (loc, specs) ->
                 val propRef = db.collection("properties").document()
                 val (name, city, locality) = loc
-                val (gender, rent, instant) = specs
+                val (gender, rent, pType) = specs
+                val instant = idx != 1
                 val deposit = rent
                 batch.set(
                     propRef,
@@ -995,10 +1078,11 @@ class OwnerAndAdminRepository(
                         "locality" to locality,
                         "address" to "Main Avenue, $locality, $city",
                         "genderType" to gender.name,
+                        "propertyType" to pType.name,
                         "monthlyRentStart" to rent,
                         "securityDeposit" to deposit,
                         "instantBookingEnabled" to instant,
-                        "description" to "Thoughtfully designed PG in $locality with sunlit rooms, high-speed fiber Wi-Fi, wholesome meals, and biometric security.",
+                        "description" to "Thoughtfully designed stay in $locality with sunlit rooms, high-speed fiber Wi-Fi, wholesome meals, and biometric security.",
                         "amenities" to PgCatalog.allAmenities.take(5),
                         "houseRules" to PgCatalog.defaultHouseRules,
                         "imageKeys" to listOf(
@@ -1017,6 +1101,7 @@ class OwnerAndAdminRepository(
                 )
 
                 val singleRoomRef = propRef.collection("rooms").document()
+                val firstRoomSharing = if (pType == PropertyType.HOTEL) SharingType.HOTEL_ROOM else SharingType.SINGLE
                 batch.set(
                     singleRoomRef,
                     mapOf(
@@ -1024,10 +1109,11 @@ class OwnerAndAdminRepository(
                         "ownerId" to uid,
                         "roomNumber" to "101",
                         "floor" to "1st Floor",
-                        "sharingType" to SharingType.SINGLE.name,
+                        "sharingType" to firstRoomSharing.name,
                         "monthlyRent" to (rent + 3000L),
                         "securityDeposit" to deposit,
                         "totalBeds" to 1L,
+                        "imageKeys" to listOf("img_room_single", "img_common_lounge"),
                         "propertyPublished" to true,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -1041,7 +1127,7 @@ class OwnerAndAdminRepository(
                         "ownerId" to uid,
                         "bedCode" to "B1",
                         "roomNumber" to "101",
-                        "sharingType" to SharingType.SINGLE.name,
+                        "sharingType" to firstRoomSharing.name,
                         "monthlyRent" to (rent + 3000L),
                         "securityDeposit" to deposit,
                         "status" to BedStatus.AVAILABLE.name,
@@ -1063,6 +1149,7 @@ class OwnerAndAdminRepository(
                         "monthlyRent" to rent,
                         "securityDeposit" to deposit,
                         "totalBeds" to 2L,
+                        "imageKeys" to listOf("img_room_twin", "img_hero_banner"),
                         "propertyPublished" to true,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -1093,7 +1180,7 @@ class OwnerAndAdminRepository(
                 notifRef,
                 mapOf(
                     "userId" to uid,
-                    "senderId" to "system",
+                    "senderId" to uid,
                     "title" to "Marketplace Seeded",
                     "message" to "Starter PG properties have been successfully loaded into your catalog.",
                     "type" to NotificationType.SYSTEM.name,

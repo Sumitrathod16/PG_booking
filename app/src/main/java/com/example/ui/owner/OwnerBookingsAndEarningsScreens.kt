@@ -20,13 +20,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -59,8 +60,8 @@ import com.example.ui.shared.PgEmptyState
 import com.example.ui.shared.PgErrorBanner
 import com.example.ui.shared.StatusPill
 import com.example.ui.shared.VisitStatusPill
-import com.example.ui.theme.AmberContainer
-import com.example.ui.theme.AmberGold
+import com.example.ui.theme.MutedGoldContainer
+import com.example.ui.theme.MutedGoldText
 import com.example.ui.theme.RoseAlert
 import com.example.ui.theme.SageGreen
 import com.example.ui.theme.SageGreenContainer
@@ -99,11 +100,24 @@ fun OwnerBookingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(listOf("Pending", "Visits", "Confirmed", "Cancelled", "All")) { tab ->
+                    val isSelected = selectedTab == tab
                     FilterChip(
-                        selected = selectedTab == tab,
+                        selected = isSelected,
                         onClick = { selectedTab = tab },
                         label = { Text(tab) },
                         shape = RoundedCornerShape(10.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                            selectedBorderColor = MaterialTheme.colorScheme.primary
+                        ),
                         modifier = Modifier.testTag("owner_bookings_tab_$tab")
                     )
                 }
@@ -218,7 +232,7 @@ fun OwnerBookingsScreen(
                     }
                     if (filtered.isEmpty()) {
                         PgEmptyState(
-                            icon = Icons.Filled.ReceiptLong,
+                            icon = Icons.AutoMirrored.Filled.ReceiptLong,
                             title = "No $selectedTab bookings",
                             subtitle = "Tenant booking requests and confirmed stays will appear here."
                         )
@@ -297,14 +311,14 @@ fun OwnerBookingsScreen(
                                             }
                                         } else if (booking.statusEnum == BookingStatus.AWAITING_PAYMENT || booking.statusEnum == BookingStatus.APPROVED_AWAITING_PAYMENT) {
                                             Surface(
-                                                color = AmberContainer,
+                                                color = MaterialTheme.colorScheme.tertiaryContainer,
                                                 shape = RoundedCornerShape(8.dp),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Default.Warning, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(8.dp))
-                                                    Text("Awaiting payment from tenant to confirm bed.", style = MaterialTheme.typography.bodySmall, color = AmberGold)
+                                                    Text("Awaiting payment from tenant to confirm bed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                                                 }
                                             }
                                         } else if (booking.statusEnum == BookingStatus.REFUND_REQUESTED || booking.statusEnum == BookingStatus.REFUNDED) {
@@ -394,7 +408,7 @@ fun OwnerEarningsScreen(
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text("Platform Fees", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("- ${PgFormatters.formatInr(totalFee)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = RoseAlert)
+                                    Text("- ${PgFormatters.formatInr(totalFee)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                                 }
                             }
 
@@ -500,13 +514,13 @@ fun OwnerEarningsScreen(
                                     Text(rec.propertyName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     StatusPill(
                                         text = rec.statusEnum.label,
-                                        containerColor = if (rec.statusEnum == SettlementStatus.SETTLED) SageGreenContainer else AmberContainer,
-                                        contentColor = if (rec.statusEnum == SettlementStatus.SETTLED) SageGreen else AmberGold
+                                        containerColor = if (rec.statusEnum == SettlementStatus.SETTLED) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = if (rec.statusEnum == SettlementStatus.SETTLED) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
                                     )
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("Owner Net", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(PgFormatters.formatInr(rec.ownerNetAmount), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = SageGreen)
+                                    Text(PgFormatters.formatInr(rec.ownerNetAmount), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Text(
                                     text = "Gross: ${PgFormatters.formatInr(rec.grossAmount)} • Platform Fee: ${rec.commissionPercent}%",

@@ -82,8 +82,10 @@ import com.example.ui.shared.PgEmptyState
 import com.example.ui.shared.PgErrorBanner
 import com.example.ui.shared.PropertyCoverImage
 import com.example.ui.shared.StatusPill
-import com.example.ui.theme.AmberContainer
-import com.example.ui.theme.AmberGold
+import com.example.ui.theme.CharcoalNavy
+import com.example.ui.theme.MutedGold
+import com.example.ui.theme.MutedGoldContainer
+import com.example.ui.theme.MutedGoldText
 import com.example.ui.theme.RoseAlert
 import com.example.ui.theme.SageGreen
 import com.example.ui.theme.SageGreenContainer
@@ -281,7 +283,7 @@ fun TenantPropertyDetailScreen(
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
-                                                listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent, Color.Transparent)
+                                                listOf(CharcoalNavy.copy(alpha = 0.42f), Color.Transparent, Color.Transparent)
                                             )
                                         )
                                 )
@@ -306,7 +308,7 @@ fun TenantPropertyDetailScreen(
                                             modifier = Modifier.size(40.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.Black)
+                                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = CharcoalNavy)
                                             }
                                         }
                                     }
@@ -327,7 +329,7 @@ fun TenantPropertyDetailScreen(
                                                 Icon(
                                                     imageVector = if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                                     contentDescription = if (isSaved) "Remove from saved" else "Save property",
-                                                    tint = if (isSaved) MaterialTheme.colorScheme.primary else Color.Black
+                                                    tint = if (isSaved) MaterialTheme.colorScheme.primary else CharcoalNavy
                                                 )
                                             }
                                         }
@@ -339,7 +341,7 @@ fun TenantPropertyDetailScreen(
                                         modifier = Modifier
                                             .align(Alignment.BottomEnd)
                                             .padding(16.dp),
-                                        color = Color.Black.copy(alpha = 0.7f),
+                                        color = CharcoalNavy.copy(alpha = 0.78f),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
@@ -389,20 +391,21 @@ fun TenantPropertyDetailScreen(
                                         }
                                     }
                                     Surface(
-                                        color = AmberContainer,
-                                        shape = RoundedCornerShape(8.dp)
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, MutedGold.copy(alpha = 0.5f))
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Filled.Star, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Filled.Star, contentDescription = null, tint = MutedGold, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = if (property.reviewCount > 0) "${property.rating}" else "New",
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
-                                                color = AmberGold
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer
                                             )
                                         }
                                     }
@@ -412,9 +415,13 @@ fun TenantPropertyDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    if (property.rating >= 4.5 && property.reviewCount > 0) {
+                                        StatusPill("Top Rated", MutedGold, CharcoalNavy)
+                                    }
+                                    StatusPill(property.propertyTypeEnum.label, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
                                     StatusPill(property.genderEnum.label, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
                                     if (property.instantBookingEnabled) {
-                                        StatusPill("Instant Confirmation", SageGreenContainer, SageGreen)
+                                        StatusPill("Instant Confirmation", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                                     }
                                     StatusPill(
                                         text = "Starting ${PgFormatters.formatInr(property.monthlyRentStart)}/mo",
@@ -585,9 +592,9 @@ fun TenantPropertyDetailScreen(
 
                                                 val color = when {
                                                     isSelected -> MaterialTheme.colorScheme.primary
-                                                    isAvail -> SageGreen
-                                                    bed.statusEnum == BedStatus.RESERVED -> AmberGold
-                                                    else -> RoseAlert
+                                                    isAvail -> MaterialTheme.colorScheme.onPrimaryContainer
+                                                    bed.statusEnum == BedStatus.RESERVED -> MaterialTheme.colorScheme.onTertiaryContainer
+                                                    else -> MaterialTheme.colorScheme.onErrorContainer
                                                 }
 
                                                 Surface(
@@ -596,8 +603,9 @@ fun TenantPropertyDetailScreen(
                                                     shape = RoundedCornerShape(12.dp),
                                                     color = when {
                                                         isSelected -> MaterialTheme.colorScheme.primaryContainer
-                                                        isAvail -> SageGreenContainer.copy(alpha = 0.5f)
-                                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                                        isAvail -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                                        bed.statusEnum == BedStatus.RESERVED -> MaterialTheme.colorScheme.tertiaryContainer
+                                                        else -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
                                                     },
                                                     border = BorderStroke(
                                                         1.5.dp,
@@ -648,7 +656,7 @@ fun TenantPropertyDetailScreen(
                                 Text("House Rules", style = MaterialTheme.typography.titleMedium)
                                 property.houseRules.forEach { rule ->
                                     Row(verticalAlignment = Alignment.Top) {
-                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = SageGreen, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Text(rule, style = MaterialTheme.typography.bodyMedium)
                                     }
@@ -707,7 +715,7 @@ fun TenantPropertyDetailScreen(
                                                 Icon(
                                                     imageVector = Icons.Filled.Star,
                                                     contentDescription = null,
-                                                    tint = if (i < rev.rating) AmberGold else MaterialTheme.colorScheme.outline,
+                                                    tint = if (i < rev.rating) MutedGold else MaterialTheme.colorScheme.outline,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                             }
@@ -818,7 +826,7 @@ fun TenantPropertyDetailScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Star,
                                     contentDescription = "$star stars",
-                                    tint = if (star <= rating) AmberGold else MaterialTheme.colorScheme.outline,
+                                    tint = if (star <= rating) MutedGold else MaterialTheme.colorScheme.outline,
                                     modifier = Modifier.size(30.dp)
                                 )
                             }

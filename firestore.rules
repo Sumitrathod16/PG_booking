@@ -31,6 +31,9 @@ service cloud.firestore {
     function isValidStringList(arr, maxLen) {
       return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 120));
     }
+    function isValidImageList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 300));
+    }
 
     // --- Entity Validation Helpers ---
     function isValidUserProfile(data) {
@@ -62,6 +65,17 @@ service cloud.firestore {
              data.verificationStatus in ['PENDING', 'VERIFIED', 'REJECTED'];
     }
 
+    function isValidMediaItem(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.mimeType == 'image/jpeg' &&
+             data.dataUri is string &&
+             data.dataUri.size() >= 30 &&
+             data.dataUri.size() <= 260000 &&
+             data.dataUri[0:23] == 'data:image/jpeg;base64,' &&
+             data.width is int && data.width >= 1 && data.width <= 4096 &&
+             data.height is int && data.height >= 1 && data.height <= 4096;
+    }
+
     function isValidProperty(data) {
       return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
              data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
@@ -70,13 +84,14 @@ service cloud.firestore {
              data.locality is string && data.locality.size() >= 2 && data.locality.size() <= 80 &&
              data.address is string && data.address.size() >= 4 && data.address.size() <= 240 &&
              data.genderType in ['BOYS', 'GIRLS', 'COLIVING'] &&
+             (!('propertyType' in data) || data.propertyType in ['PG', 'ROOMS', 'HOTEL']) &&
              data.monthlyRentStart is int && data.monthlyRentStart >= 1000 && data.monthlyRentStart <= 250000 &&
              data.securityDeposit is int && data.securityDeposit >= 0 && data.securityDeposit <= 500000 &&
              data.instantBookingEnabled is bool &&
              data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
              isValidStringList(data.amenities, 15) &&
              isValidStringList(data.houseRules, 15) &&
-             isValidStringList(data.imageKeys, 8) &&
+             isValidImageList(data.imageKeys, 8) &&
              data.rating is number && data.rating >= 0 && data.rating <= 5 &&
              data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 100000 &&
              data.totalBeds is int && data.totalBeds >= 0 && data.totalBeds <= 1000 &&
@@ -89,10 +104,11 @@ service cloud.firestore {
              data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
              data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
              data.floor is string && data.floor.size() >= 1 && data.floor.size() <= 20 &&
-             data.sharingType in ['SINGLE', 'TWIN', 'TRIPLE'] &&
+             data.sharingType in ['SINGLE', 'TWIN', 'TRIPLE', 'PRIVATE_ROOM', 'HOTEL_ROOM'] &&
              data.monthlyRent is int && data.monthlyRent >= 1000 && data.monthlyRent <= 250000 &&
              data.securityDeposit is int && data.securityDeposit >= 0 && data.securityDeposit <= 500000 &&
              data.totalBeds is int && data.totalBeds >= 1 && data.totalBeds <= 10 &&
+             (!('imageKeys' in data) || isValidImageList(data.imageKeys, 6)) &&
              data.propertyPublished is bool;
     }
 
@@ -102,7 +118,7 @@ service cloud.firestore {
              data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
              data.bedCode is string && data.bedCode.size() >= 1 && data.bedCode.size() <= 20 &&
              data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
-             data.sharingType in ['SINGLE', 'TWIN', 'TRIPLE'] &&
+             data.sharingType in ['SINGLE', 'TWIN', 'TRIPLE', 'PRIVATE_ROOM', 'HOTEL_ROOM'] &&
              data.monthlyRent is int && data.monthlyRent >= 1000 && data.monthlyRent <= 250000 &&
              data.securityDeposit is int && data.securityDeposit >= 0 && data.securityDeposit <= 500000 &&
              data.status in ['AVAILABLE', 'RESERVED', 'OCCUPIED', 'MAINTENANCE'] &&
@@ -284,6 +300,21 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /media/{mediaId} {
+      allow get: if isSignedIn() && isValidId(mediaId);
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(mediaId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerId', 'mimeType', 'dataUri', 'width', 'height', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'mimeType', 'dataUri', 'width', 'height', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidMediaItem(incoming());
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(mediaId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
     match /properties/{propertyId} {
       allow get: if isSignedIn() && isValidId(propertyId) &&
                     (existing().approvalStatus == 'APPROVED' || existing().ownerId == request.auth.uid || isAdmin());
@@ -294,7 +325,7 @@ service cloud.firestore {
                        incoming().ownerId == request.auth.uid &&
                        (incoming().approvalStatus == 'PENDING_REVIEW' || (isAdmin() && incoming().approvalStatus == 'APPROVED')) &&
                        incoming().keys().hasAll(['ownerId', 'ownerName', 'name', 'city', 'locality', 'address', 'genderType', 'monthlyRentStart', 'securityDeposit', 'instantBookingEnabled', 'description', 'amenities', 'houseRules', 'imageKeys', 'rating', 'reviewCount', 'totalBeds', 'availableBeds', 'approvalStatus', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['ownerId', 'ownerName', 'name', 'city', 'locality', 'address', 'genderType', 'monthlyRentStart', 'securityDeposit', 'instantBookingEnabled', 'description', 'amenities', 'houseRules', 'imageKeys', 'rating', 'reviewCount', 'totalBeds', 'availableBeds', 'approvalStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'ownerName', 'name', 'city', 'locality', 'address', 'genderType', 'propertyType', 'monthlyRentStart', 'securityDeposit', 'instantBookingEnabled', 'description', 'amenities', 'houseRules', 'imageKeys', 'rating', 'reviewCount', 'totalBeds', 'availableBeds', 'approvalStatus', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        isValidTimestamp(incoming().updatedAt) &&
                        isValidProperty(incoming());
@@ -307,7 +338,7 @@ service cloud.firestore {
                          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'availableBeds', 'updatedAt'])) ||
                          (request.auth.uid == existing().ownerId &&
                           incoming().approvalStatus == existing().approvalStatus &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'locality', 'address', 'genderType', 'monthlyRentStart', 'securityDeposit', 'instantBookingEnabled', 'description', 'amenities', 'houseRules', 'imageKeys', 'totalBeds', 'availableBeds', 'updatedAt'])) ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'locality', 'address', 'genderType', 'propertyType', 'monthlyRentStart', 'securityDeposit', 'instantBookingEnabled', 'description', 'amenities', 'houseRules', 'imageKeys', 'totalBeds', 'availableBeds', 'updatedAt'])) ||
                          (existing().approvalStatus == 'APPROVED' &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['availableBeds', 'updatedAt']) &&
                           (incoming().availableBeds == existing().availableBeds - 1 || incoming().availableBeds == existing().availableBeds + 1)) ||
@@ -327,7 +358,7 @@ service cloud.firestore {
                          incoming().ownerId == request.auth.uid &&
                          (incoming().propertyPublished == false || isAdmin()) &&
                          incoming().keys().hasAll(['propertyId', 'ownerId', 'roomNumber', 'floor', 'sharingType', 'monthlyRent', 'securityDeposit', 'totalBeds', 'propertyPublished', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['propertyId', 'ownerId', 'roomNumber', 'floor', 'sharingType', 'monthlyRent', 'securityDeposit', 'totalBeds', 'propertyPublished', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['propertyId', 'ownerId', 'roomNumber', 'floor', 'sharingType', 'monthlyRent', 'securityDeposit', 'totalBeds', 'imageKeys', 'propertyPublished', 'createdAt', 'updatedAt']) &&
                          isValidTimestamp(incoming().createdAt) &&
                          isValidTimestamp(incoming().updatedAt) &&
                          isValidRoom(incoming(), propertyId) &&
@@ -342,7 +373,7 @@ service cloud.firestore {
                            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['propertyPublished', 'updatedAt'])) ||
                            (request.auth.uid == existing().ownerId &&
                             incoming().propertyPublished == existing().propertyPublished &&
-                            incoming().diff(existing()).affectedKeys().hasOnly(['roomNumber', 'floor', 'sharingType', 'monthlyRent', 'securityDeposit', 'totalBeds', 'updatedAt']))
+                            incoming().diff(existing()).affectedKeys().hasOnly(['roomNumber', 'floor', 'sharingType', 'monthlyRent', 'securityDeposit', 'totalBeds', 'imageKeys', 'updatedAt']))
                          );
 
         allow delete: if isSignedIn() && isValidId(roomId) && (request.auth.uid == existing().ownerId || isAdmin());
@@ -374,7 +405,7 @@ service cloud.firestore {
                            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['propertyPublished', 'status', 'reservedByUserId', 'reservationExpiresAt', 'updatedAt'])) ||
                            (request.auth.uid == existing().ownerId &&
                             incoming().propertyPublished == existing().propertyPublished &&
-                            incoming().diff(existing()).affectedKeys().hasOnly(['bedCode', 'monthlyRent', 'securityDeposit', 'status', 'reservedByUserId', 'reservationExpiresAt', 'updatedAt'])) ||
+                            incoming().diff(existing()).affectedKeys().hasOnly(['bedCode', 'roomNumber', 'monthlyRent', 'securityDeposit', 'status', 'reservedByUserId', 'reservationExpiresAt', 'updatedAt'])) ||
                            // Tenant reserves an AVAILABLE (or expired RESERVED) bed
                            (existing().propertyPublished == true &&
                             (existing().status == 'AVAILABLE' || (existing().status == 'RESERVED' && 'reservationExpiresAt' in existing() && existing().reservationExpiresAt != null && existing().reservationExpiresAt < request.time)) &&

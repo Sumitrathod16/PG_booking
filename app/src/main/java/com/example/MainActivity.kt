@@ -13,18 +13,23 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -34,6 +39,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +60,7 @@ import com.example.data.model.Booking
 import com.example.data.model.Property
 import com.example.data.model.SignUpDraft
 import com.example.data.model.UserRole
+import com.example.data.repository.MediaRepository
 import com.example.data.repository.OwnerAndAdminRepository
 import com.example.data.repository.TenantRepository
 import com.example.ui.admin.AdminConsoleScreen
@@ -72,7 +79,10 @@ import com.example.ui.tenant.TenantBookingsScreen
 import com.example.ui.tenant.TenantExploreScreen
 import com.example.ui.tenant.TenantPropertyDetailScreen
 import com.example.ui.tenant.TenantSavedScreen
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PgBookingTheme
+import com.example.ui.theme.ThemePreferencesRepository
+import com.example.ui.theme.ThemeSchedule
 import com.example.ui.viewmodel.MarketplaceViewModel
 import com.example.ui.viewmodel.OwnerAdminViewModel
 import com.example.ui.viewmodel.UiState
@@ -88,8 +98,34 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            PgBookingTheme {
-                AppContent()
+            val themeRepo = remember { ThemePreferencesRepository(applicationContext) }
+            val themeMode by themeRepo.themeModeFlow.collectAsStateWithLifecycle(initialValue = AppThemeMode.DEFAULT)
+            var currentHour by remember { mutableIntStateOf(ThemeSchedule.currentHourOfDay()) }
+            val appScope = rememberCoroutineScope()
+
+            LaunchedEffect(themeMode) {
+                currentHour = ThemeSchedule.currentHourOfDay()
+                if (themeMode == AppThemeMode.DEFAULT) {
+                    while (true) {
+                        delay(30_000L)
+                        currentHour = ThemeSchedule.currentHourOfDay()
+                    }
+                }
+            }
+
+            val isDarkActive = ThemeSchedule.resolveDarkTheme(themeMode, currentHour)
+
+            PgBookingTheme(
+                themeMode = themeMode,
+                currentHour = currentHour
+            ) {
+                AppContent(
+                    themeMode = themeMode,
+                    isDarkActive = isDarkActive,
+                    onSelectThemeMode = { mode ->
+                        appScope.launch { themeRepo.setThemeMode(mode) }
+                    }
+                )
             }
         }
     }
@@ -98,20 +134,24 @@ class MainActivity : ComponentActivity() {
 private enum class TenantTab(val label: String, val icon: ImageVector) {
     EXPLORE("Explore", Icons.Filled.Search),
     SAVED("Saved", Icons.Filled.Favorite),
-    BOOKINGS("Bookings", Icons.Filled.ReceiptLong),
+    BOOKINGS("Bookings", Icons.AutoMirrored.Filled.ReceiptLong),
     PROFILE("Profile", Icons.Filled.Person)
 }
 
 private enum class OwnerTab(val label: String, val icon: ImageVector) {
     DASHBOARD("Dashboard", Icons.Filled.Dashboard),
     PROPERTIES("Properties", Icons.Filled.Apartment),
-    BOOKINGS("Bookings", Icons.Filled.ReceiptLong),
+    BOOKINGS("Bookings", Icons.AutoMirrored.Filled.ReceiptLong),
     EARNINGS("Earnings", Icons.Filled.AccountBalanceWallet),
     PROFILE("Profile", Icons.Filled.Person)
 }
 
 @Composable
-fun AppContent() {
+fun AppContent(
+    themeMode: AppThemeMode = AppThemeMode.DEFAULT,
+    isDarkActive: Boolean = false,
+    onSelectThemeMode: (AppThemeMode) -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -143,6 +183,9 @@ fun AppContent() {
     val user = currentUser
     if (user == null) {
         AuthScreen(
+            themeMode = themeMode,
+            isDarkActive = isDarkActive,
+            onSelectThemeMode = onSelectThemeMode,
             onPrepareAuth = { portal, draft ->
                 pendingPortalType = portal
                 pendingSignUpDraft = draft
@@ -162,6 +205,9 @@ fun AppContent() {
                 currentUserId = uid,
                 initialPortalType = sessionPortal,
                 initialSignUpDraft = sessionDraft,
+                themeMode = themeMode,
+                isDarkActive = isDarkActive,
+                onSelectThemeMode = onSelectThemeMode,
                 onSignOut = {
                     pendingPortalType = AuthPortalType.USER
                     pendingSignUpDraft = null
@@ -179,6 +225,9 @@ fun PgMarketplaceRoot(
     currentUserId: String,
     initialPortalType: AuthPortalType = AuthPortalType.USER,
     initialSignUpDraft: SignUpDraft? = null,
+    themeMode: AppThemeMode = AppThemeMode.DEFAULT,
+    isDarkActive: Boolean = false,
+    onSelectThemeMode: (AppThemeMode) -> Unit = {},
     onSignOut: () -> Unit
 ) {
     val marketplaceVm: MarketplaceViewModel = viewModel(
@@ -205,6 +254,7 @@ fun PgMarketplaceRoot(
                 val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
                 OwnerAdminViewModel(
                     repo = OwnerAndAdminRepository(db),
+                    mediaRepo = MediaRepository(db),
                     currentUserId = currentUserId
                 )
             }
@@ -237,6 +287,7 @@ fun PgMarketplaceRoot(
     val ownerCommissionsState by ownerAdminVm.ownerCommissionsState.collectAsStateWithLifecycle()
     val ownerPayoutsState by ownerAdminVm.ownerPayoutsState.collectAsStateWithLifecycle()
     val ownerAdminBusy by ownerAdminVm.actionBusy.collectAsStateWithLifecycle()
+    val mediaUploading by ownerAdminVm.mediaUploading.collectAsStateWithLifecycle()
 
     val adminOwnersState by ownerAdminVm.adminOwnersState.collectAsStateWithLifecycle()
     val adminPropertiesState by ownerAdminVm.adminPropertiesState.collectAsStateWithLifecycle()
@@ -367,13 +418,15 @@ fun PgMarketplaceRoot(
             roomsState = ownerRoomsState,
             bedsState = ownerBedsState,
             actionBusy = ownerAdminBusy,
+            mediaUploading = mediaUploading,
+            onUploadPhotos = ownerAdminVm::uploadPickedPhotos,
             onBack = {
                 inventoryProperty = null
                 ownerAdminVm.selectOwnerProperty(null)
             },
-            onUpdateProperty = { name, city, loc, addr, gender, rent, dep, inst, desc, am, rules, imgs ->
+            onUpdateProperty = { name, city, loc, addr, gender, propType, rent, dep, inst, desc, am, rules, imgs ->
                 ownerAdminVm.updateProperty(
-                    liveInventoryProp, name, city, loc, addr, gender, rent, dep, inst, desc, am, rules, imgs
+                    liveInventoryProp, name, city, loc, addr, gender, propType, rent, dep, inst, desc, am, rules, imgs
                 )
             },
             onAddRoom = { num, floor, sharing, rent, dep ->
@@ -394,26 +447,42 @@ fun PgMarketplaceRoot(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar(windowInsets = WindowInsets.navigationBars) {
-                        if (activeRole == UserRole.TENANT) {
-                            TenantTab.entries.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = tenantTab == tab,
-                                    onClick = { tenantTab = tab },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) },
-                                    modifier = Modifier.testTag("nav_tenant_${tab.name}")
-                                )
-                            }
-                        } else {
-                            OwnerTab.entries.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = ownerTab == tab,
-                                    onClick = { ownerTab = tab },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) },
-                                    modifier = Modifier.testTag("nav_owner_${tab.name}")
-                                )
+                    val navItemColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                        NavigationBar(
+                            windowInsets = WindowInsets.navigationBars,
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp
+                        ) {
+                            if (activeRole == UserRole.TENANT) {
+                                TenantTab.entries.forEach { tab ->
+                                    NavigationBarItem(
+                                        selected = tenantTab == tab,
+                                        onClick = { tenantTab = tab },
+                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        label = { Text(tab.label) },
+                                        colors = navItemColors,
+                                        modifier = Modifier.testTag("nav_tenant_${tab.name}")
+                                    )
+                                }
+                            } else {
+                                OwnerTab.entries.forEach { tab ->
+                                    NavigationBarItem(
+                                        selected = ownerTab == tab,
+                                        onClick = { ownerTab = tab },
+                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        label = { Text(tab.label) },
+                                        colors = navItemColors,
+                                        modifier = Modifier.testTag("nav_owner_${tab.name}")
+                                    )
+                                }
                             }
                         }
                     }
@@ -426,14 +495,22 @@ fun PgMarketplaceRoot(
                     .padding(innerPadding)
             ) {
                 if (useRail) {
-                    NavigationRail {
+                    val railItemColors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                         if (activeRole == UserRole.TENANT) {
                             TenantTab.entries.forEach { tab ->
                                 NavigationRailItem(
                                     selected = tenantTab == tab,
                                     onClick = { tenantTab = tab },
                                     icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) }
+                                    label = { Text(tab.label) },
+                                    colors = railItemColors
                                 )
                             }
                         } else {
@@ -442,7 +519,8 @@ fun PgMarketplaceRoot(
                                     selected = ownerTab == tab,
                                     onClick = { ownerTab = tab },
                                     icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) }
+                                    label = { Text(tab.label) },
+                                    colors = railItemColors
                                 )
                             }
                         }
@@ -496,6 +574,9 @@ fun PgMarketplaceRoot(
                                 profileState = profileState,
                                 isAdmin = isAdmin,
                                 unreadNotifications = unreadCount,
+                                themeMode = themeMode,
+                                isDarkActive = isDarkActive,
+                                onSelectThemeMode = onSelectThemeMode,
                                 onSwitchRole = marketplaceVm::switchRole,
                                 onUpdateProfile = marketplaceVm::updateProfile,
                                 onOpenNotifications = { showNotifications = true },
@@ -521,9 +602,11 @@ fun PgMarketplaceRoot(
                                 propertiesState = ownerPropertiesState,
                                 ownerName = userProfile?.displayName ?: "PG Owner",
                                 actionBusy = ownerAdminBusy,
-                                onCreateProperty = { oName, name, city, loc, addr, gender, rent, dep, inst, desc, am, rules, imgs ->
+                                mediaUploading = mediaUploading,
+                                onUploadPhotos = ownerAdminVm::uploadPickedPhotos,
+                                onCreateProperty = { oName, name, city, loc, addr, gender, propType, rent, dep, inst, desc, am, rules, imgs ->
                                     ownerAdminVm.createProperty(
-                                        oName, name, city, loc, addr, gender, rent, dep, inst, desc, am, rules, imgs
+                                        oName, name, city, loc, addr, gender, propType, rent, dep, inst, desc, am, rules, imgs
                                     ) {}
                                 },
                                 onManageInventory = { prop ->
@@ -549,6 +632,9 @@ fun PgMarketplaceRoot(
                                 profileState = profileState,
                                 isAdmin = isAdmin,
                                 unreadNotifications = unreadCount,
+                                themeMode = themeMode,
+                                isDarkActive = isDarkActive,
+                                onSelectThemeMode = onSelectThemeMode,
                                 onSwitchRole = marketplaceVm::switchRole,
                                 onUpdateProfile = marketplaceVm::updateProfile,
                                 onOpenNotifications = { showNotifications = true },
@@ -566,6 +652,8 @@ fun PgMarketplaceRoot(
         NotificationsSheet(
             notifications = notifications,
             onMarkRead = marketplaceVm::markNotificationRead,
+            onMarkAllRead = marketplaceVm::markAllNotificationsRead,
+            onClearRead = marketplaceVm::clearReadNotifications,
             onDismiss = { showNotifications = false }
         )
     }

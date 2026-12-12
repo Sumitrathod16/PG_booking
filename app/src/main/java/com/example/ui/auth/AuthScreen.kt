@@ -33,20 +33,27 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,9 +87,13 @@ import com.example.data.model.UserRole
 import com.example.ui.shared.PgCard
 import com.example.ui.shared.PgErrorBanner
 import com.example.ui.shared.StatusPill
+import com.example.ui.theme.AppThemeMode
 
 @Composable
 fun AuthScreen(
+    themeMode: AppThemeMode = AppThemeMode.DEFAULT,
+    isDarkActive: Boolean = false,
+    onSelectThemeMode: (AppThemeMode) -> Unit = {},
     onPrepareAuth: (AuthPortalType, SignUpDraft?) -> Unit,
     onAuthSuccess: () -> Unit,
     modifier: Modifier = Modifier
@@ -188,9 +199,13 @@ fun AuthScreen(
                     )
                 }
 
+                var showThemeMenu by remember { mutableStateOf(false) }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 2.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
                 ) {
                     Surface(
                         color = MaterialTheme.colorScheme.primary,
@@ -207,7 +222,7 @@ fun AuthScreen(
                         }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "PG BOOKING",
                             style = MaterialTheme.typography.labelMedium,
@@ -220,6 +235,86 @@ fun AuthScreen(
                             color = MaterialTheme.colorScheme.onBackground,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+                    Box {
+                        val themeIcon = when (themeMode) {
+                            AppThemeMode.DEFAULT -> Icons.Filled.Schedule
+                            AppThemeMode.NORMAL -> Icons.Filled.LightMode
+                            AppThemeMode.DARK -> Icons.Filled.DarkMode
+                        }
+                        Surface(
+                            onClick = { showThemeMenu = true },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("auth_theme_selector_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = themeIcon,
+                                    contentDescription = "Theme mode",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = themeMode.shortLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showThemeMenu,
+                            onDismissRequest = { showThemeMenu = false },
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            AppThemeMode.entries.forEach { mode ->
+                                val icon = when (mode) {
+                                    AppThemeMode.DEFAULT -> Icons.Filled.Schedule
+                                    AppThemeMode.NORMAL -> Icons.Filled.LightMode
+                                    AppThemeMode.DARK -> Icons.Filled.DarkMode
+                                }
+                                val subtitle = when (mode) {
+                                    AppThemeMode.DEFAULT -> if (isDarkActive) "Auto by time (Dark now)" else "Auto by time (Normal now)"
+                                    AppThemeMode.NORMAL -> "Always Light theme"
+                                    AppThemeMode.DARK -> "Always Dark theme"
+                                }
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(mode.label, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = if (themeMode == mode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    trailingIcon = if (themeMode == mode) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                    } else null,
+                                    onClick = {
+                                        onSelectThemeMode(mode)
+                                        showThemeMenu = false
+                                    },
+                                    modifier = Modifier.testTag("auth_theme_option_${mode.name}")
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -794,8 +889,8 @@ private fun AdminIdentifyCard(
                 )
                 StatusPill(
                     text = "Restricted",
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary
                 )
             }
 
@@ -957,8 +1052,9 @@ private fun VerificationStepCard(
             }
 
             Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                 shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -968,7 +1064,7 @@ private fun VerificationStepCard(
                     Icon(
                         imageVector = Icons.Filled.Info,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -1039,26 +1135,31 @@ private fun <T> SegmentedToggle(
     iconFor: (T) -> ImageVector?,
     tagFor: (T) -> String
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        items.forEach { item ->
-            val isSelected = item == selected
-            val icon = iconFor(item)
-            Surface(
-                onClick = { onSelect(item) },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .testTag(tagFor(item)),
-                shape = RoundedCornerShape(10.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                shadowElevation = if (isSelected) 2.dp else 0.dp
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            items.forEach { item ->
+                val isSelected = item == selected
+                val icon = iconFor(item)
+                Surface(
+                    onClick = { onSelect(item) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag(tagFor(item)),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                    shadowElevation = if (isSelected) 2.dp else 0.dp
+                ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.Center,
@@ -1081,6 +1182,7 @@ private fun <T> SegmentedToggle(
                     )
                 }
             }
+        }
         }
     }
 }

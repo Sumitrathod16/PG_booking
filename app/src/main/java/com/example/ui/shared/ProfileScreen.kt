@@ -19,15 +19,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,8 +58,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AuthInputValidator
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.viewmodel.UiState
 
 @Composable
@@ -63,6 +69,9 @@ fun ProfileScreen(
     profileState: UiState<UserProfile?>,
     isAdmin: Boolean,
     unreadNotifications: Int,
+    themeMode: AppThemeMode = AppThemeMode.DEFAULT,
+    isDarkActive: Boolean = false,
+    onSelectThemeMode: (AppThemeMode) -> Unit = {},
     onSwitchRole: (UserRole) -> Unit,
     onUpdateProfile: (String, String?, String?) -> Unit,
     onOpenNotifications: () -> Unit,
@@ -173,24 +182,29 @@ fun ProfileScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        UserRole.entries.forEach { role ->
-                            val isSelected = currentRole == role
-                            Surface(
-                                onClick = { onSwitchRole(role) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("role_toggle_${role.name}"),
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                                shadowElevation = if (isSelected) 2.dp else 0.dp
-                            ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            UserRole.entries.forEach { role ->
+                                val isSelected = currentRole == role
+                                Surface(
+                                    onClick = { onSwitchRole(role) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("role_toggle_${role.name}"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                                    shadowElevation = if (isSelected) 2.dp else 0.dp
+                                ) {
                                 Row(
                                     modifier = Modifier.padding(vertical = 12.dp),
                                     horizontalArrangement = Arrangement.Center,
@@ -212,11 +226,102 @@ fun ProfileScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
 
-            item { Spacer(Modifier.height(14.dp)) }
+            // Appearance / Theme Mode Selector (Default by time, Normal, Dark)
+            item {
+                Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "APPEARANCE",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        StatusPill(
+                            text = when (themeMode) {
+                                AppThemeMode.DEFAULT -> if (isDarkActive) "Auto • Dark now" else "Auto • Normal now"
+                                AppThemeMode.NORMAL -> "Normal"
+                                AppThemeMode.DARK -> "Dark"
+                            },
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AppThemeMode.entries.forEach { mode ->
+                                val isSelected = themeMode == mode
+                                val modeIcon = when (mode) {
+                                    AppThemeMode.DEFAULT -> Icons.Default.Schedule
+                                    AppThemeMode.NORMAL -> Icons.Default.LightMode
+                                    AppThemeMode.DARK -> Icons.Default.DarkMode
+                                }
+                                Surface(
+                                    onClick = { onSelectThemeMode(mode) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("theme_mode_${mode.name}"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                                    shadowElevation = if (isSelected) 2.dp else 0.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = modeIcon,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = mode.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = when (themeMode) {
+                            AppThemeMode.DEFAULT -> "Automatically switches by time: Normal (6:00 AM – 7:00 PM) and Dark (7:00 PM – 6:00 AM)."
+                            AppThemeMode.NORMAL -> "Always uses the Warm Off-White & Deep Teal day theme."
+                            AppThemeMode.DARK -> "Always uses the Charcoal Navy & Deep Teal night theme."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            item { Spacer(Modifier.height(10.dp)) }
 
             // Settings List
             item {
@@ -267,7 +372,7 @@ fun ProfileScreen(
 
             item {
                 ProfileOptionItem(
-                    icon = Icons.Default.HelpOutline,
+                    icon = Icons.AutoMirrored.Filled.HelpOutline,
                     title = "Help & Support",
                     subtitle = "Booking rules, refunds & FAQs",
                     onClick = { showSupportDialog = true },
@@ -309,6 +414,9 @@ fun ProfileScreen(
         var name by remember(profile?.displayName) { mutableStateOf(profile?.displayName ?: "") }
         var phone by remember(profile?.phone) { mutableStateOf(profile?.phone ?: "") }
         var city by remember(profile?.city) { mutableStateOf(profile?.city ?: "") }
+        val phoneTrimmed = phone.trim()
+        val normalizedPhone = if (phoneTrimmed.isEmpty()) null else AuthInputValidator.normalizeE164Phone(phoneTrimmed)
+        val isPhoneValid = phoneTrimmed.isEmpty() || normalizedPhone != null
 
         AlertDialog(
             onDismissRequest = { showEditDialog = false },
@@ -325,8 +433,13 @@ fun ProfileScreen(
                     )
                     OutlinedTextField(
                         value = phone,
-                        onValueChange = { phone = it },
+                        onValueChange = { phone = it.take(20) },
                         label = { Text("Phone Number") },
+                        placeholder = { Text("e.g., +91 9876543210") },
+                        isError = !isPhoneValid,
+                        supportingText = if (!isPhoneValid) {
+                            { Text("Enter a valid 10-digit mobile number or E.164 format") }
+                        } else null,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
@@ -334,7 +447,7 @@ fun ProfileScreen(
                     )
                     OutlinedTextField(
                         value = city,
-                        onValueChange = { city = it },
+                        onValueChange = { city = it.take(60) },
                         label = { Text("Preferred City") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -345,10 +458,10 @@ fun ProfileScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onUpdateProfile(name.trim(), phone.trim().ifBlank { null }, city.trim().ifBlank { null })
+                        onUpdateProfile(name.trim(), normalizedPhone, city.trim().ifBlank { null })
                         showEditDialog = false
                     },
-                    enabled = name.trim().isNotEmpty(),
+                    enabled = name.trim().isNotEmpty() && isPhoneValid,
                     modifier = Modifier.testTag("save_profile_button")
                 ) {
                     Text("Save Changes")
@@ -408,22 +521,26 @@ private fun ProfileOptionItem(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        color = Color.Transparent
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 5.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(20.dp))
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
