@@ -1,9 +1,15 @@
 package com.example
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -62,7 +68,9 @@ import com.example.data.model.SignUpDraft
 import com.example.data.model.UserRole
 import com.example.data.repository.MediaRepository
 import com.example.data.repository.OwnerAndAdminRepository
+import com.example.data.repository.PaymentBackendClient
 import com.example.data.repository.TenantRepository
+import com.example.notifications.PgFirebaseMessagingService
 import com.example.ui.admin.AdminConsoleScreen
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.attemptAutoSignIn
@@ -75,6 +83,8 @@ import com.example.ui.owner.OwnerPropertiesScreen
 import com.example.ui.shared.NotificationsSheet
 import com.example.ui.shared.ProfileScreen
 import com.example.ui.tenant.CheckoutSheet
+import com.example.ui.tenant.LiveCheckoutRequest
+import com.example.ui.tenant.RazorpayWebCheckoutDialog
 import com.example.ui.tenant.TenantBookingsScreen
 import com.example.ui.tenant.TenantExploreScreen
 import com.example.ui.tenant.TenantPropertyDetailScreen
@@ -294,10 +304,44 @@ fun PgMarketplaceRoot(
     val adminBookingsState by ownerAdminVm.adminBookingsState.collectAsStateWithLifecycle()
     val adminPaymentsState by ownerAdminVm.adminPaymentsState.collectAsStateWithLifecycle()
     val adminPayoutsState by ownerAdminVm.adminPayoutsState.collectAsStateWithLifecycle()
+    val adminVisitsState by ownerAdminVm.adminVisitsState.collectAsStateWithLifecycle()
+    val selectedAdminReviewPropertyId by ownerAdminVm.selectedAdminReviewPropertyId.collectAsStateWithLifecycle()
+    val adminReviewsState by ownerAdminVm.adminReviewsState.collectAsStateWithLifecycle()
     val platformConfigState by ownerAdminVm.platformConfigState.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            marketplaceVm.syncNotificationsToken(context)
+        }
+    }
+
+    LaunchedEffect(currentUserId) {
+        PgFirebaseMessagingService.ensureNotificationChannel(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                marketplaceVm.syncNotificationsToken(context)
+            } else {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            marketplaceVm.syncNotificationsToken(context)
+        }
+    }
+
+    LaunchedEffect(tenantBookingsState) {
+        val list = (tenantBookingsState as? UiState.Success)?.data ?: return@LaunchedEffect
+        marketplaceVm.reconcileExpiredHolds(list)
+    }
 
     LaunchedEffect(Unit) {
         marketplaceVm.events.collect { msg ->
@@ -325,6 +369,7 @@ fun PgMarketplaceRoot(
     var handledInitialAdminRoute by remember(currentUserId) { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
     var checkoutBooking by remember { mutableStateOf<Booking?>(null) }
+    var liveCheckoutRequest by remember { mutableStateOf<LiveCheckoutRequest?>(null) }
 
     LaunchedEffect(adminCheckResult, initialPortalType) {
         val resolvedAdmin = adminCheckResult ?: return@LaunchedEffect
@@ -353,13 +398,20 @@ fun PgMarketplaceRoot(
             bookingsState = adminBookingsState,
             paymentsState = adminPaymentsState,
             payoutsState = adminPayoutsState,
+            visitsState = adminVisitsState,
+            selectedReviewPropertyId = selectedAdminReviewPropertyId,
+            reviewsState = adminReviewsState,
             configState = platformConfigState,
             actionBusy = ownerAdminBusy,
             onBack = { showAdminConsole = false },
-            onVerifyOwner = { oid, st -> ownerAdminVm.verifyOwner(oid, st) },
-            onUpdatePropertyApproval = { prop, st -> ownerAdminVm.updatePropertyApproval(prop, st) },
-            onSettlePayout = { p, ref -> ownerAdminVm.settlePayout(p, ref) },
-            onProcessRefund = { b -> ownerAdminVm.processAdminRefund(b) },
+            onVerifyOwner = { oid, st, reason -> ownerAdminVm.verifyOwner(oid, st, reason) },
+            onUpdatePropertyApproval = { prop, st, reason -> ownerAdminVm.updatePropertyApproval(prop, st, reason) },
+            onDeleteProperty = { prop -> ownerAdminVm.deleteProperty(prop, asAdmin = true) },
+            onSettlePayout = { p, ref -> ownerAdminVm.settlePayout(p, ref, context) },
+            onProcessRefund = { b -> ownerAdminVm.processAdminRefund(b, context) },
+            onSelectReviewProperty = { propId -> ownerAdminVm.selectAdminReviewProperty(propId) },
+            onUpdateVisitStatus = { visit, status -> ownerAdminVm.adminUpdateVisitStatus(visit, status) },
+            onDeleteReview = { propId, revId -> ownerAdminVm.deleteReviewAsAdmin(propId, revId) },
             onUpdateConfig = { pct, mins -> ownerAdminVm.updatePlatformConfig(pct, mins) },
             onSeedDemoCatalog = { ownerAdminVm.seedStarterMarketplace() }
         )
@@ -429,8 +481,20 @@ fun PgMarketplaceRoot(
                     liveInventoryProp, name, city, loc, addr, gender, propType, rent, dep, inst, desc, am, rules, imgs
                 )
             },
-            onAddRoom = { num, floor, sharing, rent, dep ->
-                ownerAdminVm.addRoomWithBeds(liveInventoryProp, num, floor, sharing, rent, dep)
+            onAddRoom = { num, floor, sharing, rent, dep, imgs ->
+                ownerAdminVm.addRoomWithBeds(liveInventoryProp, num, floor, sharing, rent, dep, imgs)
+            },
+            onUpdateRoom = { room, num, floor, rent, dep, imgs ->
+                ownerAdminVm.updateRoom(liveInventoryProp, room, num, floor, rent, dep, imgs)
+            },
+            onDeleteRoom = { room ->
+                ownerAdminVm.deleteRoom(liveInventoryProp, room)
+            },
+            onDeleteProperty = {
+                ownerAdminVm.deleteProperty(liveInventoryProp, asAdmin = false) {
+                    inventoryProperty = null
+                    ownerAdminVm.selectOwnerProperty(null)
+                }
             },
             onUpdateBedStatus = { bed, status ->
                 ownerAdminVm.updateBedStatus(liveInventoryProp, bed, status)
@@ -663,11 +727,51 @@ fun PgMarketplaceRoot(
             booking = booking,
             actionBusy = tenantBusy,
             onConfirmPay = { method ->
-                marketplaceVm.completePayment(booking.id, method) {
-                    checkoutBooking = null
+                if (PaymentBackendClient.isConfigured(context)) {
+                    marketplaceVm.createLiveRazorpayOrder(context, booking.id) { order ->
+                        checkoutBooking = null
+                        liveCheckoutRequest = LiveCheckoutRequest(
+                            bookingId = booking.id,
+                            method = method,
+                            order = order,
+                            prefillName = userProfile?.displayName ?: booking.tenantName,
+                            prefillEmail = userProfile?.email.orEmpty(),
+                            prefillPhone = userProfile?.phone.orEmpty()
+                        )
+                    }
+                } else {
+                    marketplaceVm.completePayment(booking.id, method) {
+                        checkoutBooking = null
+                    }
                 }
             },
+            onExpiredRelease = {
+                marketplaceVm.cancelBooking(booking, expired = true)
+                checkoutBooking = null
+            },
             onDismiss = { checkoutBooking = null }
+        )
+    }
+
+    liveCheckoutRequest?.let { req ->
+        RazorpayWebCheckoutDialog(
+            request = req,
+            onSuccess = { orderId, paymentId, signature ->
+                liveCheckoutRequest = null
+                marketplaceVm.verifyLiveRazorpayPayment(
+                    context = context,
+                    bookingId = req.bookingId,
+                    orderId = orderId,
+                    paymentId = paymentId,
+                    signature = signature,
+                    method = req.method
+                ) {}
+            },
+            onError = { errMsg ->
+                liveCheckoutRequest = null
+                marketplaceVm.emitNotice(errMsg)
+            },
+            onDismiss = { liveCheckoutRequest = null }
         )
     }
 }

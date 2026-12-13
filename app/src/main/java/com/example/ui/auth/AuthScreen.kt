@@ -43,8 +43,10 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -61,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -88,6 +92,7 @@ import com.example.ui.shared.PgCard
 import com.example.ui.shared.PgErrorBanner
 import com.example.ui.shared.StatusPill
 import com.example.ui.theme.AppThemeMode
+import com.google.firebase.auth.PhoneAuthProvider
 
 @Composable
 fun AuthScreen(
@@ -1051,28 +1056,159 @@ private fun VerificationStepCard(
                 }
             }
 
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.Top
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val normalizedPhoneE164 = remember(phoneDisplay) {
+                phoneDisplay?.let { AuthInputValidator.normalizeE164Phone(it) }
+            }
+            var otpVerificationId by remember { mutableStateOf<String?>(null) }
+            var otpResendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
+            var otpCode by remember { mutableStateOf("") }
+            var otpBusy by remember { mutableStateOf(false) }
+
+            if (portal == AuthPortalType.USER && normalizedPhoneE164 != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Phone SMS OTP and passwordless Email-Link providers are disabled on this Firebase project, so identity verification completes securely with Google Sign-In while saving your entered email, mobile number, and profile details.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Sms,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Phone SMS OTP Verification",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (otpVerificationId == null) {
+                            Text(
+                                text = "Verify $normalizedPhoneE164 via 6-digit SMS code, or sign in with Google below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    otpBusy = true
+                                    onBeforeGoogleAuth()
+                                    startPhoneOtpVerification(
+                                        context = context,
+                                        phoneNumberE164 = normalizedPhoneE164,
+                                        scope = scope,
+                                        resendToken = otpResendToken,
+                                        onCodeSent = { vid, tok ->
+                                            otpBusy = false
+                                            otpVerificationId = vid
+                                            otpResendToken = tok
+                                        },
+                                        onAutoVerified = {
+                                            otpBusy = false
+                                            onGoogleSuccess()
+                                        },
+                                        onError = { msg ->
+                                            otpBusy = false
+                                            onGoogleError(msg)
+                                        }
+                                    )
+                                },
+                                enabled = !otpBusy,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("send_otp_button")
+                            ) {
+                                if (otpBusy) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Text("Send SMS OTP to $normalizedPhoneE164")
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = otpCode,
+                                onValueChange = { otpCode = it.filter(Char::isDigit).take(6) },
+                                label = { Text("6-Digit SMS OTP") },
+                                placeholder = { Text("123456") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("otp_code_input")
+                            )
+                            Button(
+                                onClick = {
+                                    otpBusy = true
+                                    onBeforeGoogleAuth()
+                                    verifyPhoneOtpCode(
+                                        verificationId = otpVerificationId.orEmpty(),
+                                        smsCode = otpCode,
+                                        scope = scope,
+                                        onSuccess = {
+                                            otpBusy = false
+                                            onGoogleSuccess()
+                                        },
+                                        onError = { msg ->
+                                            otpBusy = false
+                                            onGoogleError(msg)
+                                        }
+                                    )
+                                },
+                                enabled = !otpBusy && otpCode.length == 6,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("verify_otp_button")
+                            ) {
+                                if (otpBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Text("Verify OTP & Sign In")
+                                }
+                            }
+                        }
+                    }
+                }
+                OrDivider()
+            } else {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Complete verification with Google Sign-In below (or enter a valid mobile number on Step 1 to verify via SMS OTP).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
                 }
             }
 

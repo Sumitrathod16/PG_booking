@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,11 +24,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bed
@@ -115,6 +119,7 @@ fun TenantPropertyDetailScreen(
     var moveInDate by remember { mutableStateOf(moveInOptions.first()) }
     var showReviewDialog by remember { mutableStateOf(false) }
     var showVisitDialog by remember { mutableStateOf(false) }
+    var previewImageKey by remember { mutableStateOf<String?>(null) }
 
     val property = (propertyState as? UiState.Success)?.data
     val rooms = (roomsState as? UiState.Success)?.data.orEmpty()
@@ -581,6 +586,21 @@ fun TenantPropertyDetailScreen(
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
+                                        if (room.imageKeys.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                items(room.imageKeys) { imgKey ->
+                                                    PropertyCoverImage(
+                                                        imageKey = imgKey,
+                                                        contentDescription = "Room ${room.roomNumber} photo",
+                                                        modifier = Modifier
+                                                            .size(width = 96.dp, height = 68.dp)
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .clickable { previewImageKey = imgKey }
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Spacer(modifier = Modifier.height(14.dp))
                                         FlowRow(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -859,5 +879,29 @@ fun TenantPropertyDetailScreen(
                 TextButton(onClick = { showReviewDialog = false }) { Text("Cancel") }
             }
         )
+    }
+
+    previewImageKey?.let { imgKey ->
+        Dialog(onDismissRequest = { previewImageKey = null }) {
+            PgCard {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    PropertyCoverImage(
+                        imageKey = imgKey,
+                        contentDescription = "Room photo preview",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    TextButton(onClick = { previewImageKey = null }) {
+                        Text("Close")
+                    }
+                }
+            }
+        }
     }
 }

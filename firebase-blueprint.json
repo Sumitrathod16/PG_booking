@@ -12,6 +12,7 @@
         "city": { "type": "string" },
         "activeRole": { "type": "string", "enum": ["TENANT", "OWNER"] },
         "photoUrl": { "type": "string" },
+        "fcmToken": { "type": "string", "description": "Firebase Cloud Messaging device token for push notifications" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
       },
@@ -146,6 +147,7 @@
         "commissionAmount": { "type": "integer" },
         "reservationExpiresAt": { "type": "string", "format": "date-time" },
         "paymentId": { "type": "string" },
+        "razorpayOrderId": { "type": "string" },
         "refundReason": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

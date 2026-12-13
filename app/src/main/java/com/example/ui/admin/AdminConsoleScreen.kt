@@ -14,12 +14,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -33,7 +38,9 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,16 +63,17 @@ import com.example.data.model.PayoutStatus
 import com.example.data.model.PgFormatters
 import com.example.data.model.PlatformConfig
 import com.example.data.model.Property
+import com.example.data.model.Review
+import com.example.data.model.VisitRequest
+import com.example.data.model.VisitStatus
 import com.example.ui.shared.ApprovalStatusPill
 import com.example.ui.shared.BookingStatusPill
 import com.example.ui.shared.OwnerVerificationPill
 import com.example.ui.shared.PayoutStatusPill
 import com.example.ui.shared.PgCard
 import com.example.ui.shared.StatusPill
-import com.example.ui.theme.MutedGoldContainer
-import com.example.ui.theme.MutedGoldText
-import com.example.ui.theme.SageGreen
-import com.example.ui.theme.SageGreenContainer
+import com.example.ui.shared.VisitStatusPill
+import com.example.ui.theme.MutedGold
 import com.example.ui.viewmodel.UiState
 
 @Composable
@@ -75,26 +83,41 @@ fun AdminConsoleScreen(
     bookingsState: UiState<List<Booking>>,
     paymentsState: UiState<List<Payment>>,
     payoutsState: UiState<List<PayoutRecord>>,
+    visitsState: UiState<List<VisitRequest>>,
+    selectedReviewPropertyId: String?,
+    reviewsState: UiState<List<Review>>,
     configState: UiState<PlatformConfig>,
     actionBusy: Boolean,
     onBack: () -> Unit,
-    onVerifyOwner: (String, OwnerVerificationStatus) -> Unit,
-    onUpdatePropertyApproval: (Property, ApprovalStatus) -> Unit,
+    onVerifyOwner: (String, OwnerVerificationStatus, String?) -> Unit,
+    onUpdatePropertyApproval: (Property, ApprovalStatus, String?) -> Unit,
+    onDeleteProperty: (Property) -> Unit,
     onSettlePayout: (PayoutRecord, String) -> Unit,
     onProcessRefund: (Booking) -> Unit,
+    onSelectReviewProperty: (String?) -> Unit,
+    onUpdateVisitStatus: (VisitRequest, VisitStatus) -> Unit,
+    onDeleteReview: (String, String) -> Unit,
     onUpdateConfig: (Long, Long) -> Unit,
     onSeedDemoCatalog: () -> Unit
 ) {
     BackHandler(onBack = onBack)
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Overview", "Approvals", "Payouts & Ops")
+    val tabs = listOf("Overview", "Approvals", "Payouts", "Activity")
 
     val owners = (ownersState as? UiState.Success)?.data.orEmpty()
     val properties = (propertiesState as? UiState.Success)?.data.orEmpty()
     val bookings = (bookingsState as? UiState.Success)?.data.orEmpty()
     val payments = (paymentsState as? UiState.Success)?.data.orEmpty()
     val payouts = (payoutsState as? UiState.Success)?.data.orEmpty()
+    val visits = (visitsState as? UiState.Success)?.data.orEmpty()
+    val reviews = (reviewsState as? UiState.Success)?.data.orEmpty()
     val config = (configState as? UiState.Success)?.data ?: PlatformConfig()
+
+    LaunchedEffect(selectedTab, properties, selectedReviewPropertyId) {
+        if (selectedTab == 3 && selectedReviewPropertyId == null && properties.isNotEmpty()) {
+            onSelectReviewProperty(properties.first().id)
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background
@@ -157,7 +180,8 @@ fun AdminConsoleScreen(
                         properties = properties,
                         actionBusy = actionBusy,
                         onVerifyOwner = onVerifyOwner,
-                        onUpdatePropertyApproval = onUpdatePropertyApproval
+                        onUpdatePropertyApproval = onUpdatePropertyApproval,
+                        onDeleteProperty = onDeleteProperty
                     )
                     2 -> AdminPayoutsAndMonitorTab(
                         payouts = payouts,
@@ -166,6 +190,16 @@ fun AdminConsoleScreen(
                         actionBusy = actionBusy,
                         onSettlePayout = onSettlePayout,
                         onProcessRefund = onProcessRefund
+                    )
+                    3 -> AdminActivityTab(
+                        visits = visits,
+                        properties = properties,
+                        selectedPropertyId = selectedReviewPropertyId,
+                        reviews = reviews,
+                        actionBusy = actionBusy,
+                        onSelectProperty = onSelectReviewProperty,
+                        onUpdateVisitStatus = onUpdateVisitStatus,
+                        onDeleteReview = onDeleteReview
                     )
                 }
             }
@@ -320,9 +354,14 @@ private fun AdminApprovalsTab(
     owners: List<OwnerProfile>,
     properties: List<Property>,
     actionBusy: Boolean,
-    onVerifyOwner: (String, OwnerVerificationStatus) -> Unit,
-    onUpdatePropertyApproval: (Property, ApprovalStatus) -> Unit
+    onVerifyOwner: (String, OwnerVerificationStatus, String?) -> Unit,
+    onUpdatePropertyApproval: (Property, ApprovalStatus, String?) -> Unit,
+    onDeleteProperty: (Property) -> Unit
 ) {
+    var rejectOwnerTarget by remember { mutableStateOf<OwnerProfile?>(null) }
+    var suspendPropTarget by remember { mutableStateOf<Property?>(null) }
+    var deletePropTarget by remember { mutableStateOf<Property?>(null) }
+
     LazyColumn(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -340,12 +379,12 @@ private fun AdminApprovalsTab(
                     Text("${owner.city} • ${owner.contactPhone} • UPI: ${owner.upiId}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = { onVerifyOwner(owner.ownerId, OwnerVerificationStatus.REJECTED) },
+                            onClick = { rejectOwnerTarget = owner },
                             enabled = !actionBusy,
                             modifier = Modifier.weight(1f)
                         ) { Text("Reject") }
                         Button(
-                            onClick = { onVerifyOwner(owner.ownerId, OwnerVerificationStatus.VERIFIED) },
+                            onClick = { onVerifyOwner(owner.ownerId, OwnerVerificationStatus.VERIFIED, null) },
                             enabled = !actionBusy,
                             modifier = Modifier.weight(1f)
                         ) { Text("Verify Owner") }
@@ -356,24 +395,31 @@ private fun AdminApprovalsTab(
 
         item {
             Spacer(Modifier.height(6.dp))
-            Text("PG Property Listings (${properties.size})", style = MaterialTheme.typography.titleMedium)
+            Text("Property Listings (${properties.size})", style = MaterialTheme.typography.titleMedium)
         }
         items(properties, key = { it.id }) { prop ->
             PgCard {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(prop.name, style = MaterialTheme.typography.titleSmall)
+                        Text(prop.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         ApprovalStatusPill(prop.approvalEnum)
+                        IconButton(
+                            onClick = { deletePropTarget = prop },
+                            enabled = !actionBusy,
+                            modifier = Modifier.size(40.dp).testTag("admin_delete_prop_${prop.id}")
+                        ) {
+                            Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete ${prop.name}", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        }
                     }
-                    Text("${prop.locality}, ${prop.city} • Owner: ${prop.ownerName} • ${prop.totalBeds} beds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${prop.propertyTypeEnum.label} • ${prop.locality}, ${prop.city} • Owner: ${prop.ownerName} • ${prop.totalBeds} beds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = { onUpdatePropertyApproval(prop, ApprovalStatus.SUSPENDED) },
+                            onClick = { suspendPropTarget = prop },
                             enabled = !actionBusy,
                             modifier = Modifier.weight(1f)
                         ) { Text("Suspend") }
                         Button(
-                            onClick = { onUpdatePropertyApproval(prop, ApprovalStatus.APPROVED) },
+                            onClick = { onUpdatePropertyApproval(prop, ApprovalStatus.APPROVED, null) },
                             enabled = !actionBusy,
                             modifier = Modifier.weight(1f)
                         ) { Text("Approve") }
@@ -381,6 +427,92 @@ private fun AdminApprovalsTab(
                 }
             }
         }
+    }
+
+    rejectOwnerTarget?.let { target ->
+        var reason by remember(target.ownerId) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { rejectOwnerTarget = null },
+            title = { Text("Reject ${target.businessName}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Optionally explain what needs correction; the owner will be notified.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = reason,
+                        onValueChange = { reason = it.take(180) },
+                        label = { Text("Rejection reason (optional)") },
+                        placeholder = { Text("e.g. Invalid UPI ID or phone number") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onVerifyOwner(target.ownerId, OwnerVerificationStatus.REJECTED, reason.trim().ifBlank { null })
+                        rejectOwnerTarget = null
+                    },
+                    enabled = !actionBusy
+                ) { Text("Reject & Notify") }
+            },
+            dismissButton = {
+                TextButton(onClick = { rejectOwnerTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    suspendPropTarget?.let { target ->
+        var reason by remember(target.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { suspendPropTarget = null },
+            title = { Text("Suspend ${target.name}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Suspended listings are hidden from tenant search until re-approved.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = reason,
+                        onValueChange = { reason = it.take(180) },
+                        label = { Text("Suspension note (optional)") },
+                        placeholder = { Text("e.g. Photos or address need verification") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdatePropertyApproval(target, ApprovalStatus.SUSPENDED, reason.trim().ifBlank { null })
+                        suspendPropTarget = null
+                    },
+                    enabled = !actionBusy
+                ) { Text("Suspend & Notify") }
+            },
+            dismissButton = {
+                TextButton(onClick = { suspendPropTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    deletePropTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletePropTarget = null },
+            title = { Text("Delete ${target.name}?") },
+            text = { Text("Permanently remove this listing, its rooms, beds, and reviews. Properties with active bookings cannot be deleted.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteProperty(target)
+                        deletePropTarget = null
+                    },
+                    enabled = !actionBusy
+                ) { Text("Delete Listing") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletePropTarget = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -394,6 +526,7 @@ private fun AdminPayoutsAndMonitorTab(
     onProcessRefund: (Booking) -> Unit
 ) {
     val refundRequests = bookings.filter { it.statusEnum == BookingStatus.REFUND_REQUESTED }
+    var settlingPayout by remember { mutableStateOf<PayoutRecord?>(null) }
 
     LazyColumn(
         contentPadding = PaddingValues(20.dp),
@@ -453,13 +586,16 @@ private fun AdminPayoutsAndMonitorTab(
                         PayoutStatusPill(payout.statusEnum)
                     }
                     Text("UPI: ${payout.upiId}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    payout.referenceNote?.let { ref ->
+                        Text("Ref: $ref", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
                     if (payout.statusEnum == PayoutStatus.REQUESTED || payout.statusEnum == PayoutStatus.PROCESSING) {
                         Button(
-                            onClick = { onSettlePayout(payout, "UTR-${payout.id.take(6).uppercase()}") },
+                            onClick = { settlingPayout = payout },
                             enabled = !actionBusy,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().testTag("settle_payout_${payout.id}")
                         ) {
-                            Text("Mark Settled & Notify Owner")
+                            Text("Enter UTR & Mark Settled")
                         }
                     }
                 }
@@ -510,5 +646,191 @@ private fun AdminPayoutsAndMonitorTab(
                 }
             }
         }
+    }
+
+    settlingPayout?.let { target ->
+        var utrInput by remember(target.id) { mutableStateOf("UTR-${target.id.take(6).uppercase()}") }
+        AlertDialog(
+            onDismissRequest = { settlingPayout = null },
+            title = { Text("Settle Owner Payout") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Pay ${PgFormatters.formatInr(target.amount)} to ${target.ownerName} (${target.upiId}) and record the transfer reference.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = utrInput,
+                        onValueChange = { utrInput = it.take(120) },
+                        label = { Text("UTR / Bank Reference") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("payout_utr_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSettlePayout(target, utrInput.trim())
+                        settlingPayout = null
+                    },
+                    enabled = !actionBusy && utrInput.trim().length >= 3,
+                    modifier = Modifier.testTag("confirm_settle_payout_button")
+                ) { Text("Mark Settled") }
+            },
+            dismissButton = {
+                TextButton(onClick = { settlingPayout = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AdminActivityTab(
+    visits: List<VisitRequest>,
+    properties: List<Property>,
+    selectedPropertyId: String?,
+    reviews: List<Review>,
+    actionBusy: Boolean,
+    onSelectProperty: (String?) -> Unit,
+    onUpdateVisitStatus: (VisitRequest, VisitStatus) -> Unit,
+    onDeleteReview: (String, String) -> Unit
+) {
+    var deleteReviewTarget by remember { mutableStateOf<Review?>(null) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Scheduled Visits (${visits.size})", style = MaterialTheme.typography.titleMedium)
+        }
+        if (visits.isEmpty()) {
+            item {
+                PgCard {
+                    Text(
+                        text = "No visit requests yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+        } else {
+            items(visits.take(25), key = { "visit_${it.id}" }) { visit ->
+                PgCard {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(visit.propertyName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            VisitStatusPill(visit.statusEnum)
+                        }
+                        Text(
+                            text = "Tenant: ${visit.tenantName} • ${visit.visitDate} (${visit.timeSlot})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        visit.note?.let { n ->
+                            Text("Note: $n", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (visit.statusEnum == VisitStatus.REQUESTED) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { onUpdateVisitStatus(visit, VisitStatus.DECLINED) },
+                                    enabled = !actionBusy,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Decline") }
+                                Button(
+                                    onClick = { onUpdateVisitStatus(visit, VisitStatus.CONFIRMED) },
+                                    enabled = !actionBusy,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Confirm") }
+                            }
+                        } else if (visit.statusEnum == VisitStatus.CONFIRMED) {
+                            OutlinedButton(
+                                onClick = { onUpdateVisitStatus(visit, VisitStatus.CANCELLED) },
+                                enabled = !actionBusy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Cancel Visit") }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(6.dp))
+            Text("Review Moderation", style = MaterialTheme.typography.titleMedium)
+            if (properties.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(properties, key = { "rev_sel_${it.id}" }) { prop ->
+                        FilterChip(
+                            selected = selectedPropertyId == prop.id,
+                            onClick = { onSelectProperty(prop.id) },
+                            label = { Text("${prop.name} (${prop.reviewCount})") }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (selectedPropertyId == null || reviews.isEmpty()) {
+            item {
+                PgCard {
+                    Text(
+                        text = if (properties.isEmpty()) "No properties available." else "No reviews posted for this property yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+        } else {
+            items(reviews, key = { "admin_rev_${it.id}" }) { rev ->
+                PgCard {
+                    Row(
+                        modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(rev.userName, style = MaterialTheme.typography.titleSmall)
+                                Icon(Icons.Filled.Star, contentDescription = null, tint = MutedGold, modifier = Modifier.size(14.dp))
+                                Text("${rev.rating}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                            Text(rev.comment, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(
+                            onClick = { deleteReviewTarget = rev },
+                            enabled = !actionBusy,
+                            modifier = Modifier.size(48.dp).testTag("admin_delete_review_${rev.id}")
+                        ) {
+                            Icon(Icons.Filled.DeleteOutline, contentDescription = "Remove review", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    deleteReviewTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteReviewTarget = null },
+            title = { Text("Remove Review?") },
+            text = { Text("Delete this review by ${target.userName} and recalculate the property's average rating?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteReview(target.propertyId, target.id)
+                        deleteReviewTarget = null
+                    },
+                    enabled = !actionBusy
+                ) { Text("Remove Review") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteReviewTarget = null }) { Text("Cancel") }
+            }
+        )
     }
 }

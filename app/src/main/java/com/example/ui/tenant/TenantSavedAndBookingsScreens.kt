@@ -45,13 +45,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +68,7 @@ import com.example.data.model.PgFormatters
 import com.example.data.model.Property
 import com.example.data.model.VisitRequest
 import com.example.data.model.VisitStatus
+import com.example.data.repository.PaymentBackendClient
 import com.example.ui.shared.BookingReceiptDialog
 import com.example.ui.shared.BookingStatusPill
 import com.example.ui.shared.PgCard
@@ -172,6 +177,15 @@ fun TenantBookingsScreen(
     var selectedTab by remember { mutableStateOf("All") }
     var receiptBooking by remember { mutableStateOf<Booking?>(null) }
     var refundBooking by remember { mutableStateOf<Booking?>(null) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(bookingsState) {
+        nowMillis = System.currentTimeMillis()
+        while (true) {
+            delay(15_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -312,7 +326,7 @@ fun TenantBookingsScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             items(filtered, key = { it.id }) { booking ->
-                                val now = System.currentTimeMillis()
+                                val now = nowMillis
                                 val expiryMillis = booking.reservationExpiresAt?.toDate()?.time
                                 val isReservationExpired = expiryMillis != null && expiryMillis < now &&
                                     (booking.statusEnum == BookingStatus.AWAITING_PAYMENT || booking.statusEnum == BookingStatus.APPROVED_AWAITING_PAYMENT)
@@ -507,14 +521,32 @@ fun CheckoutSheet(
     booking: Booking,
     actionBusy: Boolean,
     onConfirmPay: (String) -> Unit,
+    onExpiredRelease: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val isLiveGatewayConfigured = remember(context) { PaymentBackendClient.isConfigured(context) }
     var selectedMethod by remember { mutableStateOf("UPI") }
     val methods = listOf(
         Triple("UPI", "UPI (GPay / PhonePe / Paytm)", Icons.Filled.QrCode2),
         Triple("Card", "Credit / Debit Card", Icons.Filled.CreditCard),
         Triple("NetBanking", "NetBanking", Icons.Filled.AccountBalance)
     )
+    val expiryMillis = booking.reservationExpiresAt?.toDate()?.time
+    var nowMillis by remember(booking.id) { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(booking.id, expiryMillis) {
+        if (expiryMillis != null) {
+            while (true) {
+                nowMillis = System.currentTimeMillis()
+                if (nowMillis >= expiryMillis) break
+                delay(1_000L)
+            }
+        }
+    }
+
+    val remainingSecs = expiryMillis?.let { ((it - nowMillis) / 1000L).coerceAtLeast(0L) }
+    val isHoldExpired = remainingSecs != null && remainingSecs <= 0L
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -527,23 +559,62 @@ fun CheckoutSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Razorpay Checkout", style = MaterialTheme.typography.headlineSmall)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Razorpay Checkout", style = MaterialTheme.typography.headlineSmall)
+                }
+                if (remainingSecs != null) {
+                    val mins = remainingSecs / 60L
+                    val secs = remainingSecs % 60L
+                    Surface(
+                        color = if (isHoldExpired) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Text(
+                            text = if (isHoldExpired) "Hold Expired" else String.format("%02d:%02d left", mins, secs),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isHoldExpired) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
             }
 
-            Surface(
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = stringResource(R.string.checkout_test_notice),
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(10.dp)
-                )
+            if (isHoldExpired) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Your bed reservation window expired before payment completed. Release this hold and re-select an available bed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            } else {
+                Surface(
+                    color = if (isLiveGatewayConfigured) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = if (isLiveGatewayConfigured) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isLiveGatewayConfigured) R.string.checkout_live_notice else R.string.checkout_test_notice
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
             }
 
             PgCard {
@@ -570,7 +641,7 @@ fun CheckoutSheet(
             methods.forEach { (id, label, icon) ->
                 val isSelected = selectedMethod == id
                 Surface(
-                    onClick = { selectedMethod = id },
+                    onClick = { if (!isHoldExpired) selectedMethod = id },
                     shape = MaterialTheme.shapes.medium,
                     color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                     border = BorderStroke(
@@ -583,7 +654,7 @@ fun CheckoutSheet(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = isSelected, onClick = { selectedMethod = id })
+                        RadioButton(selected = isSelected, enabled = !isHoldExpired, onClick = { selectedMethod = id })
                         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(label, style = MaterialTheme.typography.bodyMedium)
@@ -591,19 +662,33 @@ fun CheckoutSheet(
                 }
             }
 
-            Button(
-                onClick = { onConfirmPay(selectedMethod) },
-                enabled = !actionBusy,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("confirm_pay_button")
-            ) {
-                if (actionBusy) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
-                } else {
-                    Text("Pay ${PgFormatters.formatInr(booking.totalAmount)} & Confirm Bed")
+            if (isHoldExpired) {
+                OutlinedButton(
+                    onClick = onExpiredRelease,
+                    enabled = !actionBusy,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("release_expired_checkout_button")
+                ) {
+                    Text("Release Expired Hold & Close")
+                }
+            } else {
+                Button(
+                    onClick = { onConfirmPay(selectedMethod) },
+                    enabled = !actionBusy,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("confirm_pay_button")
+                ) {
+                    if (actionBusy) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                    } else {
+                        Text("Pay ${PgFormatters.formatInr(booking.totalAmount)} & Confirm Bed")
+                    }
                 }
             }
         }

@@ -1,9 +1,11 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.Bed
 import com.example.data.model.Booking
+import com.example.data.model.BookingStatus
 import com.example.data.model.FavoriteProperty
 import com.example.data.model.NotificationItem
 import com.example.data.model.Property
@@ -14,6 +16,8 @@ import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.data.model.VisitRequest
 import com.example.data.repository.OwnerAndAdminRepository
+import com.example.data.repository.PaymentBackendClient
+import com.example.data.repository.RazorpayOrderPayload
 import com.example.data.repository.TenantRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -97,13 +101,14 @@ class MarketplaceViewModel(
                             prop.locality.lowercase().contains(q)
                         val matchesCity = f.selectedCity == "All Cities" ||
                             prop.city.equals(f.selectedCity, ignoreCase = true)
+                        val matchesPropertyType = f.propertyTypeFilter == null || prop.propertyTypeEnum == f.propertyTypeFilter
                         val matchesGender = f.genderFilter == null || prop.genderEnum == f.genderFilter
                         val matchesBudget = prop.monthlyRentStart <= f.maxBudget
                         val matchesInstant = !f.instantOnly || prop.instantBookingEnabled
                         val matchesAmenities = f.requiredAmenities.all { req ->
                             prop.amenities.any { it.equals(req, ignoreCase = true) }
                         }
-                        matchesQuery && matchesCity && matchesGender && matchesBudget && matchesInstant && matchesAmenities
+                        matchesQuery && matchesCity && matchesPropertyType && matchesGender && matchesBudget && matchesInstant && matchesAmenities
                     }
                     val sorted = when (f.sortOption) {
                         PropertySortOption.FEATURED -> filtered
@@ -217,6 +222,27 @@ class MarketplaceViewModel(
         }
     }
 
+    fun syncNotificationsToken(context: Context) {
+        viewModelScope.launch {
+            tenantRepo.syncFcmToken(context)
+        }
+    }
+
+    fun reconcileExpiredHolds(bookings: List<Booking>) {
+        val now = System.currentTimeMillis()
+        val stale = bookings.filter { b ->
+            (b.statusEnum == BookingStatus.AWAITING_PAYMENT ||
+                b.statusEnum == BookingStatus.APPROVED_AWAITING_PAYMENT) &&
+                (b.reservationExpiresAt?.toDate()?.time?.let { it < now } == true)
+        }
+        if (stale.isEmpty()) return
+        viewModelScope.launch {
+            stale.forEach { booking ->
+                tenantRepo.cancelBooking(booking, expired = true)
+            }
+        }
+    }
+
     fun completePayment(bookingId: String, method: String, onPaid: (String) -> Unit) {
         viewModelScope.launch {
             _actionBusy.value = true
@@ -228,6 +254,52 @@ class MarketplaceViewModel(
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "Payment failed") }
             _actionBusy.value = false
         }
+    }
+
+    fun createLiveRazorpayOrder(
+        context: Context,
+        bookingId: String,
+        onOrderReady: (RazorpayOrderPayload) -> Unit
+    ) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            PaymentBackendClient.createRazorpayOrder(context, bookingId)
+                .onSuccess { order -> onOrderReady(order) }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Could not initiate Razorpay order") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun verifyLiveRazorpayPayment(
+        context: Context,
+        bookingId: String,
+        orderId: String,
+        paymentId: String,
+        signature: String,
+        method: String,
+        onPaid: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            PaymentBackendClient.verifyRazorpayPayment(
+                context = context,
+                bookingId = bookingId,
+                razorpayOrderId = orderId,
+                razorpayPaymentId = paymentId,
+                razorpaySignature = signature,
+                method = method
+            )
+                .onSuccess { verifiedId ->
+                    _events.tryEmit("Payment signature verified! Booking confirmed.")
+                    onPaid(verifiedId)
+                }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Payment verification failed") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun emitNotice(message: String) {
+        _events.tryEmit(message)
     }
 
     fun cancelBooking(booking: Booking, expired: Boolean = false) {

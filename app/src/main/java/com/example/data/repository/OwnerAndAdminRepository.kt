@@ -17,6 +17,7 @@ import com.example.data.model.PgCatalog
 import com.example.data.model.PlatformConfig
 import com.example.data.model.Property
 import com.example.data.model.PropertyType
+import com.example.data.model.Review
 import com.example.data.model.Room
 import com.example.data.model.SettlementStatus
 import com.example.data.model.SharingType
@@ -213,7 +214,7 @@ class OwnerAndAdminRepository(
 
             val propRef = db.collection("properties").document()
             val images = imageKeys.map { it.trim() }
-                .filter { it.isNotEmpty() && it.length <= 300 }
+                .filter { it.isNotEmpty() && it.length <= 500 }
                 .ifEmpty { listOf("img_room_single", "img_common_lounge") }
                 .take(8)
             val payload = mapOf(
@@ -279,7 +280,7 @@ class OwnerAndAdminRepository(
             require(description.trim().length >= 5) { "Description must be at least 5 characters" }
 
             val images = imageKeys.map { it.trim() }
-                .filter { it.isNotEmpty() && it.length <= 300 }
+                .filter { it.isNotEmpty() && it.length <= 500 }
                 .ifEmpty { listOf("img_room_single") }
                 .take(8)
             db.collection("properties").document(property.id).update(
@@ -328,7 +329,7 @@ class OwnerAndAdminRepository(
             require(monthlyRent in 1000L..250000L) { "Rent must be ₹1,000–₹2,50,000" }
 
             val cleanImages = imageKeys.map { it.trim() }
-                .filter { it.isNotEmpty() && it.length <= 300 }
+                .filter { it.isNotEmpty() && it.length <= 500 }
                 .take(6)
 
             val propRef = db.collection("properties").document(property.id)
@@ -416,7 +417,7 @@ class OwnerAndAdminRepository(
             require(securityDeposit in 0L..500000L) { "Deposit out of range" }
 
             val cleanImages = imageKeys.map { it.trim() }
-                .filter { it.isNotEmpty() && it.length <= 300 }
+                .filter { it.isNotEmpty() && it.length <= 500 }
                 .take(6)
 
             val propRef = db.collection("properties").document(property.id)
@@ -457,6 +458,153 @@ class OwnerAndAdminRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteRoom(property: Property, room: Room): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "properties/${property.id}/rooms/${room.id}"
+        return try {
+            require(property.ownerId == uid && room.ownerId == uid) { "Only property owner can delete this room" }
+            val bookingsSnap = db.collection("bookings")
+                .whereEqualTo("ownerId", uid)
+                .get()
+                .await()
+            val activeStatuses = setOf(
+                BookingStatus.PENDING_APPROVAL.name,
+                BookingStatus.AWAITING_PAYMENT.name,
+                BookingStatus.APPROVED_AWAITING_PAYMENT.name,
+                BookingStatus.CONFIRMED.name,
+                BookingStatus.REFUND_REQUESTED.name
+            )
+            val hasBlockingBooking = bookingsSnap.documents.any {
+                it.getString("propertyId") == property.id &&
+                    it.getString("roomId") == room.id &&
+                    (it.getString("status") in activeStatuses)
+            }
+            require(!hasBlockingBooking) { "Cannot delete a room with active or pending bookings." }
+
+            val propRef = db.collection("properties").document(property.id)
+            val propSnap = propRef.get().await()
+            val roomsSnap = propRef.collection("rooms").whereEqualTo("ownerId", uid).get().await()
+            val bedsSnap = propRef.collection("beds").whereEqualTo("ownerId", uid).get().await()
+
+            val roomBedDocs = bedsSnap.documents.filter { it.getString("roomId") == room.id }
+            val now = System.currentTimeMillis()
+            val hasBusyBed = roomBedDocs.any { doc ->
+                val bed = doc.toObject(Bed::class.java) ?: return@any false
+                bed.statusEnum == BedStatus.OCCUPIED ||
+                    (bed.statusEnum == BedStatus.RESERVED && !bed.isEffectivelyAvailable(now))
+            }
+            require(!hasBusyBed) { "Cannot delete a room while a bed is occupied or reserved." }
+
+            val remainingRooms = roomsSnap.documents
+                .filter { it.id != room.id }
+                .mapNotNull { it.toObject(Room::class.java) }
+            val curTotal = propSnap.getLong("totalBeds") ?: property.totalBeds
+            val curAvail = propSnap.getLong("availableBeds") ?: property.availableBeds
+            val availInRoom = roomBedDocs.count { it.getString("status") == BedStatus.AVAILABLE.name }.toLong()
+            val newTotal = (curTotal - roomBedDocs.size.toLong()).coerceAtLeast(0L)
+            val newAvail = (curAvail - availInRoom).coerceIn(0L, newTotal)
+            val newMinRent = remainingRooms.minOfOrNull { it.monthlyRent }
+                ?: (propSnap.getLong("monthlyRentStart") ?: property.monthlyRentStart).coerceAtLeast(1000L)
+
+            val batch = db.batch()
+            roomBedDocs.forEach { batch.delete(it.reference) }
+            batch.delete(propRef.collection("rooms").document(room.id))
+            batch.update(
+                propRef,
+                mapOf(
+                    "totalBeds" to newTotal,
+                    "availableBeds" to newAvail,
+                    "monthlyRentStart" to newMinRent,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteProperty(property: Property, asAdmin: Boolean = false): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "properties/${property.id}"
+        return try {
+            require(asAdmin || property.ownerId == uid) { "Only the owner or an Admin can delete this property." }
+            val bookingsSnap = if (asAdmin) {
+                db.collection("bookings").whereEqualTo("propertyId", property.id).get().await()
+            } else {
+                db.collection("bookings").whereEqualTo("ownerId", uid).get().await()
+            }
+            val activeStatuses = setOf(
+                BookingStatus.PENDING_APPROVAL.name,
+                BookingStatus.AWAITING_PAYMENT.name,
+                BookingStatus.APPROVED_AWAITING_PAYMENT.name,
+                BookingStatus.CONFIRMED.name,
+                BookingStatus.REFUND_REQUESTED.name
+            )
+            val hasBlockingBooking = bookingsSnap.documents.any {
+                it.getString("propertyId") == property.id && (it.getString("status") in activeStatuses)
+            }
+            require(!hasBlockingBooking) { "Cannot delete listing while active or pending bookings exist." }
+
+            val propRef = db.collection("properties").document(property.id)
+            val roomsSnap = if (asAdmin) {
+                propRef.collection("rooms").get().await()
+            } else {
+                propRef.collection("rooms").whereEqualTo("ownerId", uid).get().await()
+            }
+            val bedsSnap = if (asAdmin) {
+                propRef.collection("beds").get().await()
+            } else {
+                propRef.collection("beds").whereEqualTo("ownerId", uid).get().await()
+            }
+            val reviewDocs = if (asAdmin) {
+                propRef.collection("reviews").get().await().documents
+            } else {
+                emptyList()
+            }
+
+            val refsToDelete = buildList {
+                addAll(bedsSnap.documents.map { it.reference })
+                addAll(roomsSnap.documents.map { it.reference })
+                addAll(reviewDocs.map { it.reference })
+            }
+            refsToDelete.chunked(400).forEach { chunk ->
+                val b = db.batch()
+                chunk.forEach { b.delete(it) }
+                b.commit().await()
+            }
+
+            val finalBatch = db.batch()
+            finalBatch.delete(propRef)
+            if (asAdmin && property.ownerId != uid) {
+                finalBatch.set(
+                    db.collection("notifications").document(),
+                    mapOf(
+                        "userId" to property.ownerId,
+                        "senderId" to uid,
+                        "title" to "Listing Removed by Admin",
+                        "message" to "Your listing \"${property.name}\" was removed during moderation.",
+                        "type" to NotificationType.APPROVAL.name,
+                        "read" to false,
+                        "relatedId" to property.id,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            finalBatch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }
@@ -834,15 +982,45 @@ class OwnerAndAdminRepository(
         )
     }
 
-    suspend fun verifyOwner(ownerId: String, status: OwnerVerificationStatus): Result<Unit> {
+    suspend fun verifyOwner(
+        ownerId: String,
+        status: OwnerVerificationStatus,
+        reason: String? = null
+    ): Result<Unit> {
         return try {
-            requireUserId()
-            db.collection("ownerProfiles").document(ownerId).update(
+            val uid = requireUserId()
+            val batch = db.batch()
+            batch.update(
+                db.collection("ownerProfiles").document(ownerId),
                 mapOf(
                     "verificationStatus" to status.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )
+            val cleanReason = reason?.trim()?.take(180)?.takeIf { it.isNotEmpty() }
+            val message = when (status) {
+                OwnerVerificationStatus.VERIFIED -> "Your Owner KYC & UPI profile is now verified. You can publish listings."
+                OwnerVerificationStatus.REJECTED -> if (cleanReason != null) {
+                    "Your Owner KYC was rejected: $cleanReason"
+                } else {
+                    "Your Owner KYC was declined. Please review your details and resubmit."
+                }
+                OwnerVerificationStatus.PENDING -> "Your Owner KYC status was reset to pending review."
+            }
+            batch.set(
+                db.collection("notifications").document(),
+                mapOf(
+                    "userId" to ownerId,
+                    "senderId" to uid,
+                    "title" to "Owner KYC ${status.label}",
+                    "message" to message.take(300),
+                    "type" to NotificationType.APPROVAL.name,
+                    "read" to false,
+                    "relatedId" to ownerId,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -852,9 +1030,13 @@ class OwnerAndAdminRepository(
         }
     }
 
-    suspend fun updatePropertyApproval(property: Property, status: ApprovalStatus): Result<Unit> {
+    suspend fun updatePropertyApproval(
+        property: Property,
+        status: ApprovalStatus,
+        reason: String? = null
+    ): Result<Unit> {
         return try {
-            requireUserId()
+            val uid = requireUserId()
             val propRef = db.collection("properties").document(property.id)
             val published = status == ApprovalStatus.APPROVED
             val roomsSnap = propRef.collection("rooms").get().await()
@@ -874,12 +1056,141 @@ class OwnerAndAdminRepository(
             bedsSnap.documents.forEach { doc ->
                 batch.update(doc.reference, mapOf("propertyPublished" to published, "updatedAt" to FieldValue.serverTimestamp()))
             }
+            val cleanReason = reason?.trim()?.take(180)?.takeIf { it.isNotEmpty() }
+            val notifMessage = when (status) {
+                ApprovalStatus.APPROVED -> "\"${property.name}\" is now live on the marketplace."
+                ApprovalStatus.SUSPENDED -> if (cleanReason != null) {
+                    "\"${property.name}\" was suspended: $cleanReason"
+                } else {
+                    "\"${property.name}\" was suspended by Admin."
+                }
+                ApprovalStatus.REJECTED -> if (cleanReason != null) {
+                    "\"${property.name}\" was rejected: $cleanReason"
+                } else {
+                    "\"${property.name}\" was rejected by Admin."
+                }
+                ApprovalStatus.PENDING_REVIEW -> "\"${property.name}\" is queued for review."
+            }
+            if (property.ownerId != uid) {
+                batch.set(
+                    db.collection("notifications").document(),
+                    mapOf(
+                        "userId" to property.ownerId,
+                        "senderId" to uid,
+                        "title" to "Listing ${status.label}",
+                        "message" to notifMessage.take(300),
+                        "type" to NotificationType.APPROVAL.name,
+                        "read" to false,
+                        "relatedId" to property.id,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "properties/${property.id}")
+            Result.failure(e)
+        }
+    }
+
+    fun observeAllVisits(): Flow<List<VisitRequest>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection("visitRequests")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(VisitRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(OperationType.LIST, "visitRequests", uid)
+        )
+    }
+
+    suspend fun adminUpdateVisitStatus(visit: VisitRequest, nextStatus: VisitStatus): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "visitRequests/${visit.id}"
+        return try {
+            val batch = db.batch()
+            batch.update(
+                db.collection("visitRequests").document(visit.id),
+                mapOf(
+                    "status" to nextStatus.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.set(
+                db.collection("notifications").document(),
+                mapOf(
+                    "userId" to visit.tenantId,
+                    "senderId" to uid,
+                    "title" to "Visit ${nextStatus.label}",
+                    "message" to "Your scheduled visit for ${visit.propertyName} (${visit.visitDate}) was marked ${nextStatus.label} by Admin.",
+                    "type" to NotificationType.APPROVAL.name,
+                    "read" to false,
+                    "relatedId" to visit.id,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observePropertyReviewsForAdmin(propertyId: String): Flow<List<Review>> = flow {
+        val uid = requireUserId()
+        val path = "properties/$propertyId/reviews"
+        emitAll(
+            db.collection("properties").document(propertyId).collection("reviews")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(Review::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(OperationType.LIST, path, uid)
+        )
+    }
+
+    suspend fun deleteReviewAsAdmin(propertyId: String, reviewId: String): Result<Unit> {
+        val path = "properties/$propertyId/reviews/$reviewId"
+        return try {
+            requireUserId()
+            val propRef = db.collection("properties").document(propertyId)
+            val propSnap = propRef.get().await()
+            val reviewsSnap = propRef.collection("reviews").get().await()
+            val remaining = reviewsSnap.documents
+                .filter { it.id != reviewId }
+                .mapNotNull { it.toObject(Review::class.java) }
+            val newCount = remaining.size.toLong()
+            val newAvg = if (newCount > 0L) {
+                kotlin.math.round((remaining.sumOf { it.rating }.toDouble() / newCount) * 10.0) / 10.0
+            } else 0.0
+
+            val batch = db.batch()
+            batch.delete(propRef.collection("reviews").document(reviewId))
+            if (propSnap.exists() && propSnap.getString("approvalStatus") == ApprovalStatus.APPROVED.name) {
+                batch.update(
+                    propRef,
+                    mapOf(
+                        "rating" to newAvg,
+                        "reviewCount" to newCount,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

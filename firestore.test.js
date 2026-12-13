@@ -795,5 +795,70 @@ test("Cloud media upload and cross-device tenant read rules", async () => {
   );
 });
 
+test("FCM token sync and Cloud Storage download URLs obey security rules", async () => {
+  const tenantADb = testEnv.authenticatedContext(TENANT_A).firestore();
+  const tenantBDb = testEnv.authenticatedContext(TENANT_B).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+  const now = pastDate(3000);
+
+  await assertSucceeds(
+    tenantADb.collection("users").doc(TENANT_A).set({
+      userId: TENANT_A,
+      displayName: "Aarav Sharma",
+      email: "aarav@example.com",
+      activeRole: "TENANT",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // User can update their own fcmToken
+  await assertSucceeds(
+    tenantADb.collection("users").doc(TENANT_A).update({
+      fcmToken: "fcm_device_token_sample_xyz_123456789",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Other user cannot overwrite someone else's fcmToken
+  await assertFails(
+    tenantBDb.collection("users").doc(TENANT_A).update({
+      fcmToken: "hijacked_token",
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Property supports full Cloud Storage download URLs up to 500 chars
+  const storageUrl =
+    "https://firebasestorage.googleapis.com/v0/b/gen-lang-client-0836890136.firebasestorage.app/o/pg_media%2Fowner_303%2Froom_photo_001.jpg?alt=media&token=98f7b1a0-23c4-4567-89ab-cdef01234567";
+  await assertSucceeds(
+    ownerDb.collection("properties").doc("prop_storage_1").set({
+      ownerId: OWNER_UID,
+      ownerName: "Urban Nest PGs",
+      name: "Storage URL Suites",
+      city: "Bengaluru",
+      locality: "Indiranagar",
+      address: "12th Main Road, HAL 2nd Stage",
+      genderType: "COLIVING",
+      propertyType: "PG",
+      monthlyRentStart: 12000,
+      securityDeposit: 12000,
+      instantBookingEnabled: true,
+      description: "Clean sunlit rooms backed by Cloud Storage media.",
+      amenities: ["High-Speed Wi-Fi"],
+      houseRules: ["No smoking indoors"],
+      imageKeys: [storageUrl],
+      rating: 0,
+      reviewCount: 0,
+      totalBeds: 0,
+      availableBeds: 0,
+      approvalStatus: "PENDING_REVIEW",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
+
 
 

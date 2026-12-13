@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Bed
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Notifications
@@ -1033,12 +1034,18 @@ fun OwnerInventoryScreen(
         rules: List<String>,
         images: List<String>
     ) -> Unit,
-    onAddRoom: (String, String, SharingType, Long, Long) -> Unit,
+    onAddRoom: (String, String, SharingType, Long, Long, List<String>) -> Unit,
+    onUpdateRoom: (Room, String, String, Long, Long, List<String>) -> Unit,
+    onDeleteRoom: (Room) -> Unit,
+    onDeleteProperty: () -> Unit,
     onUpdateBedStatus: (Bed, BedStatus) -> Unit
 ) {
     BackHandler(onBack = onBack)
-    var showAddRoomDialog by remember { mutableStateOf(false) }
+    var showAddRoomSheet by remember { mutableStateOf(false) }
+    var editingRoom by remember { mutableStateOf<Room?>(null) }
+    var deletingRoom by remember { mutableStateOf<Room?>(null) }
     var showEditPropertySheet by remember { mutableStateOf(false) }
+    var showDeletePropertyDialog by remember { mutableStateOf(false) }
 
     val rooms = (roomsState as? UiState.Success)?.data.orEmpty()
     val beds = (bedsState as? UiState.Success)?.data.orEmpty()
@@ -1077,6 +1084,19 @@ fun OwnerInventoryScreen(
                     ) {
                         Icon(Icons.Filled.Edit, contentDescription = "Edit property details")
                     }
+                    IconButton(
+                        onClick = { showDeletePropertyDialog = true },
+                        enabled = !actionBusy,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("delete_property_button")
+                    ) {
+                        Icon(
+                            Icons.Filled.DeleteOutline,
+                            contentDescription = "Delete property listing",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
                     ApprovalStatusPill(property.approvalEnum)
                     Spacer(Modifier.width(4.dp))
                 }
@@ -1084,7 +1104,7 @@ fun OwnerInventoryScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAddRoomDialog = true },
+                onClick = { showAddRoomSheet = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.testTag("add_room_fab")
@@ -1100,7 +1120,7 @@ fun OwnerInventoryScreen(
                     title = "No rooms added yet",
                     subtitle = "Define your rooms and sharing types to generate bookable bed units.",
                     primaryActionLabel = "Create First Room",
-                    onPrimaryAction = { showAddRoomDialog = true }
+                    onPrimaryAction = { showAddRoomSheet = true }
                 )
             } else {
                 LazyColumn(
@@ -1111,8 +1131,12 @@ fun OwnerInventoryScreen(
                         val roomBeds = beds.filter { it.roomId == room.id }
                         PgCard {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "Room ${room.roomNumber} (${room.sharingEnum.label})",
                                             style = MaterialTheme.typography.titleSmall,
@@ -1124,11 +1148,53 @@ fun OwnerInventoryScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Text(
-                                        text = "${PgFormatters.formatInr(room.monthlyRent)}/mo",
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "${PgFormatters.formatInr(room.monthlyRent)}/mo",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        IconButton(
+                                            onClick = { editingRoom = room },
+                                            enabled = !actionBusy,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("edit_room_${room.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Edit,
+                                                contentDescription = "Edit Room ${room.roomNumber}",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { deletingRoom = room },
+                                            enabled = !actionBusy,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("delete_room_${room.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.DeleteOutline,
+                                                contentDescription = "Delete Room ${room.roomNumber}",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                if (room.imageKeys.isNotEmpty()) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(room.imageKeys) { imgKey ->
+                                            PropertyCoverImage(
+                                                imageKey = imgKey,
+                                                contentDescription = "Room ${room.roomNumber} photo",
+                                                modifier = Modifier
+                                                    .size(width = 84.dp, height = 60.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                            )
+                                        }
+                                    }
                                 }
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1193,64 +1259,352 @@ fun OwnerInventoryScreen(
         )
     }
 
-    if (showAddRoomDialog) {
-        var roomNumber by remember { mutableStateOf("") }
-        var floor by remember { mutableStateOf("1st Floor") }
-        var sharing by remember { mutableStateOf(SharingType.TWIN) }
-        var rent by remember { mutableStateOf(property.monthlyRentStart.coerceAtLeast(1000L).toString()) }
-        val parsedRent = rent.toLongOrNull() ?: 0L
+    if (showAddRoomSheet) {
+        RoomEditorSheet(
+            propertyDefaultDeposit = property.securityDeposit,
+            propertyDefaultRent = property.monthlyRentStart.coerceAtLeast(1000L),
+            existingRoom = null,
+            actionBusy = actionBusy,
+            mediaUploading = mediaUploading,
+            onUploadPhotos = onUploadPhotos,
+            onSave = { roomNum, floor, sharing, rent, deposit, imgs ->
+                onAddRoom(roomNum, floor, sharing, rent, deposit, imgs)
+                showAddRoomSheet = false
+            },
+            onDismiss = { showAddRoomSheet = false }
+        )
+    }
 
+    editingRoom?.let { targetRoom ->
+        RoomEditorSheet(
+            propertyDefaultDeposit = property.securityDeposit,
+            propertyDefaultRent = property.monthlyRentStart.coerceAtLeast(1000L),
+            existingRoom = targetRoom,
+            actionBusy = actionBusy,
+            mediaUploading = mediaUploading,
+            onUploadPhotos = onUploadPhotos,
+            onSave = { roomNum, floor, _, rent, deposit, imgs ->
+                onUpdateRoom(targetRoom, roomNum, floor, rent, deposit, imgs)
+                editingRoom = null
+            },
+            onDismiss = { editingRoom = null }
+        )
+    }
+
+    deletingRoom?.let { targetRoom ->
         AlertDialog(
-            onDismissRequest = { showAddRoomDialog = false },
-            title = { Text("New Room Configuration") },
+            onDismissRequest = { deletingRoom = null },
+            title = { Text("Delete Room ${targetRoom.roomNumber}?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = roomNumber,
-                        onValueChange = { roomNumber = it },
-                        label = { Text("Room Number") },
-                        placeholder = { Text("e.g. 204") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = floor,
-                        onValueChange = { floor = it },
-                        label = { Text("Floor") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text("Sharing Type", style = MaterialTheme.typography.labelMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SharingType.entries.forEach { st ->
-                            FilterChip(selected = sharing == st, onClick = { sharing = st }, label = { Text(st.label) })
-                        }
-                    }
-                    OutlinedTextField(
-                        value = rent,
-                        onValueChange = { rent = it.filter(Char::isDigit) },
-                        label = { Text("Rent per Bed (₹, min 1000)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                Text(
+                    "This removes Room ${targetRoom.roomNumber} and all of its bed units. Rooms with occupied, reserved, or active bookings cannot be deleted."
+                )
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onAddRoom(roomNumber.trim(), floor.trim().ifBlank { "1st Floor" }, sharing, parsedRent, property.securityDeposit)
-                        showAddRoomDialog = false
+                        onDeleteRoom(targetRoom)
+                        deletingRoom = null
                     },
-                    enabled = !actionBusy && roomNumber.trim().isNotEmpty() && parsedRent in 1000L..250000L,
-                    modifier = Modifier.testTag("confirm_add_room_button")
+                    enabled = !actionBusy,
+                    modifier = Modifier.testTag("confirm_delete_room_button")
                 ) {
-                    Text("Create Room")
+                    Text("Delete Room")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddRoomDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { deletingRoom = null }) { Text("Cancel") }
             }
         )
+    }
+
+    if (showDeletePropertyDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeletePropertyDialog = false },
+            title = { Text("Delete ${property.name}?") },
+            text = {
+                Text(
+                    "This permanently deletes the listing, its rooms, and its beds. Listings with active or pending tenant bookings cannot be deleted."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeletePropertyDialog = false
+                        onDeleteProperty()
+                    },
+                    enabled = !actionBusy,
+                    modifier = Modifier.testTag("confirm_delete_property_button")
+                ) {
+                    Text("Delete Listing")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeletePropertyDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun RoomEditorSheet(
+    propertyDefaultDeposit: Long,
+    propertyDefaultRent: Long,
+    existingRoom: Room?,
+    actionBusy: Boolean,
+    mediaUploading: Boolean,
+    onUploadPhotos: (Context, List<Uri>, Int, (List<String>) -> Unit) -> Unit,
+    onSave: (String, String, SharingType, Long, Long, List<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val isEditing = existingRoom != null
+    var roomNumber by remember(existingRoom?.id) { mutableStateOf(existingRoom?.roomNumber ?: "") }
+    var floor by remember(existingRoom?.id) { mutableStateOf(existingRoom?.floor ?: "1st Floor") }
+    var sharing by remember(existingRoom?.id) { mutableStateOf(existingRoom?.sharingEnum ?: SharingType.TWIN) }
+    var rent by remember(existingRoom?.id) {
+        mutableStateOf((existingRoom?.monthlyRent ?: propertyDefaultRent).toString())
+    }
+    var deposit by remember(existingRoom?.id) {
+        mutableStateOf((existingRoom?.securityDeposit ?: propertyDefaultDeposit).toString())
+    }
+    val selectedImages = remember(existingRoom?.id) {
+        mutableStateListOf<String>().apply {
+            addAll(existingRoom?.imageKeys.orEmpty())
+        }
+    }
+    var customImageUrl by remember { mutableStateOf("") }
+    var imageUrlError by remember { mutableStateOf<String?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5)
+    ) { uris ->
+        val remaining = (6 - selectedImages.size).coerceAtLeast(0)
+        if (uris.isNotEmpty() && remaining > 0) {
+            onUploadPhotos(context, uris, remaining) { uploadedKeys ->
+                uploadedKeys.asReversed().forEach { key ->
+                    if (selectedImages.size < 6 && !selectedImages.contains(key)) {
+                        selectedImages.add(0, key)
+                    }
+                }
+            }
+        }
+    }
+
+    val parsedRent = rent.toLongOrNull() ?: 0L
+    val parsedDeposit = deposit.toLongOrNull() ?: -1L
+    val isValid = roomNumber.trim().isNotEmpty() &&
+        parsedRent in 1000L..250000L &&
+        parsedDeposit in 0L..500000L
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isEditing) "Edit Room ${existingRoom?.roomNumber}" else "New Room Configuration",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                TextButton(onClick = onDismiss) { Text("Close") }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = roomNumber,
+                    onValueChange = { roomNumber = it },
+                    label = { Text("Room Number") },
+                    placeholder = { Text("e.g. 204") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = floor,
+                    onValueChange = { floor = it },
+                    label = { Text("Floor") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (isEditing) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "Sharing Type: ${sharing.label} (${existingRoom?.totalBeds ?: sharing.defaultBeds} bed unit(s))",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            } else {
+                Text("Sharing Type", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SharingType.entries.forEach { st ->
+                        FilterChip(selected = sharing == st, onClick = { sharing = st }, label = { Text(st.label) })
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = rent,
+                    onValueChange = { rent = it.filter(Char::isDigit) },
+                    label = { Text("Rent / Bed (₹)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = deposit,
+                    onValueChange = { deposit = it.filter(Char::isDigit) },
+                    label = { Text("Deposit (₹)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Room Photos (${selectedImages.size}/6)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        enabled = !mediaUploading && selectedImages.size < 6,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .size(60.dp)
+                            .testTag("pick_room_photos_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (mediaUploading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Pick room photos", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(selectedImages) { img ->
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                PropertyCoverImage(
+                                    imageKey = img,
+                                    contentDescription = "Room photo preview",
+                                    modifier = Modifier
+                                        .size(60.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                                Surface(
+                                    onClick = { selectedImages.remove(img) },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Remove room photo", modifier = Modifier.size(13.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val presetLabels = mapOf(
+                        "img_room_single" to "Single",
+                        "img_room_twin" to "Twin",
+                        "img_common_lounge" to "Lounge"
+                    )
+                    items(listOf("img_room_single", "img_room_twin", "img_common_lounge")) { presetKey ->
+                        val active = selectedImages.contains(presetKey)
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                if (active) selectedImages.remove(presetKey)
+                                else if (selectedImages.size < 6) selectedImages.add(presetKey)
+                            },
+                            label = { Text(presetLabels[presetKey] ?: presetKey) }
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    OutlinedTextField(
+                        value = customImageUrl,
+                        onValueChange = {
+                            customImageUrl = it.take(300)
+                            imageUrlError = null
+                        },
+                        label = { Text("Room photo URL (https://...)") },
+                        isError = imageUrlError != null,
+                        supportingText = imageUrlError?.let { msg -> { Text(msg) } },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val cleanUrl = customImageUrl.trim()
+                            when {
+                                !cleanUrl.startsWith("https://", ignoreCase = true) ->
+                                    imageUrlError = "URL must start with https://"
+                                cleanUrl.length > 300 ->
+                                    imageUrlError = "Max 300 characters"
+                                selectedImages.contains(cleanUrl) ->
+                                    imageUrlError = "Already added"
+                                selectedImages.size < 6 -> {
+                                    selectedImages.add(0, cleanUrl)
+                                    customImageUrl = ""
+                                    imageUrlError = null
+                                }
+                            }
+                        },
+                        enabled = customImageUrl.isNotBlank() && selectedImages.size < 6,
+                        modifier = Modifier.padding(top = 6.dp)
+                    ) {
+                        Text("Add")
+                    }
+                }
+            }
+
+            Button(
+                onClick = {
+                    onSave(
+                        roomNumber.trim(),
+                        floor.trim().ifBlank { "1st Floor" },
+                        sharing,
+                        parsedRent,
+                        parsedDeposit,
+                        selectedImages.take(6)
+                    )
+                },
+                enabled = !actionBusy && !mediaUploading && isValid,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("confirm_save_room_button"),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(if (isEditing) "Save Room Changes" else "Create Room")
+            }
+        }
     }
 }

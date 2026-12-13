@@ -17,11 +17,14 @@ import com.example.data.model.PayoutRecord
 import com.example.data.model.PlatformConfig
 import com.example.data.model.Property
 import com.example.data.model.PropertyType
+import com.example.data.model.Review
 import com.example.data.model.Room
 import com.example.data.model.SharingType
 import com.example.data.model.VisitRequest
+import com.example.data.model.VisitStatus
 import com.example.data.repository.MediaRepository
 import com.example.data.repository.OwnerAndAdminRepository
+import com.example.data.repository.PaymentBackendClient
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +45,7 @@ class OwnerAdminViewModel(
 ) : ViewModel() {
 
     private val _selectedOwnerPropertyId = MutableStateFlow<String?>(null)
+    private val _selectedAdminReviewPropertyId = MutableStateFlow<String?>(null)
     private val _adminEnabled = MutableStateFlow(false)
     private val _actionBusy = MutableStateFlow(false)
     val actionBusy: StateFlow<Boolean> = _actionBusy.asStateFlow()
@@ -132,10 +136,30 @@ class OwnerAdminViewModel(
             else repo.observeAllPayouts().asUiState(TAG, "Failed to load payouts")
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
+    val adminVisitsState: StateFlow<UiState<List<VisitRequest>>> =
+        _adminEnabled.flatMapLatest { isAdmin ->
+            if (!isAdmin) flowOf(UiState.Success(emptyList()))
+            else repo.observeAllVisits().asUiState(TAG, "Failed to load visits")
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val selectedAdminReviewPropertyId: StateFlow<String?> = _selectedAdminReviewPropertyId.asStateFlow()
+
+    val adminReviewsState: StateFlow<UiState<List<Review>>> =
+        kotlinx.coroutines.flow.combine(_adminEnabled, _selectedAdminReviewPropertyId) { isAdmin, propId ->
+            isAdmin to propId
+        }.flatMapLatest { (isAdmin, propId) ->
+            if (!isAdmin || propId.isNullOrBlank()) flowOf(UiState.Success(emptyList()))
+            else repo.observePropertyReviewsForAdmin(propId).asUiState(TAG, "Failed to load property reviews")
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
     val platformConfigState: StateFlow<UiState<PlatformConfig>> =
         repo.observePlatformConfig()
             .asUiState(TAG, "Failed to load platform config")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    fun selectAdminReviewProperty(propertyId: String?) {
+        _selectedAdminReviewPropertyId.value = propertyId
+    }
 
     fun selectOwnerProperty(propertyId: String?) {
         _selectedOwnerPropertyId.value = propertyId
@@ -264,13 +288,55 @@ class OwnerAdminViewModel(
         floor: String,
         sharingType: SharingType,
         monthlyRent: Long,
-        securityDeposit: Long
+        securityDeposit: Long,
+        imageKeys: List<String> = emptyList()
     ) {
         viewModelScope.launch {
             _actionBusy.value = true
-            repo.addRoomWithBeds(property, roomNumber, floor, sharingType, monthlyRent, securityDeposit)
+            repo.addRoomWithBeds(property, roomNumber, floor, sharingType, monthlyRent, securityDeposit, imageKeys)
                 .onSuccess { _events.tryEmit("Room $roomNumber (${sharingType.defaultBeds} beds) added!") }
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to add room") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun updateRoom(
+        property: Property,
+        room: Room,
+        roomNumber: String,
+        floor: String,
+        monthlyRent: Long,
+        securityDeposit: Long,
+        imageKeys: List<String>
+    ) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            repo.updateRoom(property, room, roomNumber, floor, monthlyRent, securityDeposit, imageKeys)
+                .onSuccess { _events.tryEmit("Room $roomNumber updated!") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to update room") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun deleteRoom(property: Property, room: Room) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            repo.deleteRoom(property, room)
+                .onSuccess { _events.tryEmit("Room ${room.roomNumber} deleted") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Could not delete room") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun deleteProperty(property: Property, asAdmin: Boolean = false, onDeleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            repo.deleteProperty(property, asAdmin)
+                .onSuccess {
+                    _events.tryEmit("${property.name} deleted")
+                    onDeleted()
+                }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Could not delete listing") }
             _actionBusy.value = false
         }
     }
@@ -319,40 +385,70 @@ class OwnerAdminViewModel(
         }
     }
 
-    fun verifyOwner(ownerId: String, status: OwnerVerificationStatus) {
+    fun verifyOwner(ownerId: String, status: OwnerVerificationStatus, reason: String? = null) {
         viewModelScope.launch {
             _actionBusy.value = true
-            repo.verifyOwner(ownerId, status)
+            repo.verifyOwner(ownerId, status, reason)
                 .onSuccess { _events.tryEmit("Owner marked ${status.label}") }
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to update owner") }
             _actionBusy.value = false
         }
     }
 
-    fun updatePropertyApproval(property: Property, status: ApprovalStatus) {
+    fun updatePropertyApproval(property: Property, status: ApprovalStatus, reason: String? = null) {
         viewModelScope.launch {
             _actionBusy.value = true
-            repo.updatePropertyApproval(property, status)
+            repo.updatePropertyApproval(property, status, reason)
                 .onSuccess { _events.tryEmit("${property.name} marked ${status.label}") }
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to update property status") }
             _actionBusy.value = false
         }
     }
 
-    fun settlePayout(payout: PayoutRecord, referenceNote: String) {
+    fun adminUpdateVisitStatus(visit: VisitRequest, nextStatus: VisitStatus) {
         viewModelScope.launch {
             _actionBusy.value = true
-            repo.settlePayout(payout, referenceNote)
+            repo.adminUpdateVisitStatus(visit, nextStatus)
+                .onSuccess { _events.tryEmit("Visit marked ${nextStatus.label}") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to update visit") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun deleteReviewAsAdmin(propertyId: String, reviewId: String) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            repo.deleteReviewAsAdmin(propertyId, reviewId)
+                .onSuccess { _events.tryEmit("Review deleted & rating recalculated") }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to delete review") }
+            _actionBusy.value = false
+        }
+    }
+
+    fun settlePayout(payout: PayoutRecord, referenceNote: String, context: Context? = null) {
+        viewModelScope.launch {
+            _actionBusy.value = true
+            val result = if (context != null && PaymentBackendClient.isConfigured(context)) {
+                PaymentBackendClient.settleOwnerPayout(context, payout.id, referenceNote)
+            } else {
+                repo.settlePayout(payout, referenceNote)
+            }
+            result
                 .onSuccess { _events.tryEmit("Payout settled!") }
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "Settlement failed") }
             _actionBusy.value = false
         }
     }
 
-    fun processAdminRefund(booking: Booking) {
+    fun processAdminRefund(booking: Booking, context: Context? = null) {
         viewModelScope.launch {
             _actionBusy.value = true
-            repo.processAdminRefund(booking)
+            val result = if (context != null && PaymentBackendClient.isConfigured(context)) {
+                PaymentBackendClient.processRazorpayRefund(context, booking.id).map { }
+            } else {
+                repo.processAdminRefund(booking)
+            }
+            result
                 .onSuccess { _events.tryEmit("Refund processed & bed released!") }
                 .onFailure { _events.tryEmit(it.localizedMessage ?: "Refund processing failed") }
             _actionBusy.value = false

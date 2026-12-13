@@ -2,6 +2,7 @@ package com.example.ui.viewmodel
 
 import android.util.Log
 import com.example.data.model.GenderType
+import com.example.data.model.PropertyType
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,7 @@ enum class PropertySortOption(val label: String) {
 data class ExploreFilter(
     val query: String = "",
     val selectedCity: String = "All Cities",
+    val propertyTypeFilter: PropertyType? = null,
     val genderFilter: GenderType? = null,
     val maxBudget: Long = 35000L,
     val instantOnly: Boolean = false,

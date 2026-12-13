@@ -205,6 +205,7 @@ data class UserProfile(
     val city: String? = null,
     val activeRole: String = UserRole.TENANT.name,
     val photoUrl: String? = null,
+    val fcmToken: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -356,6 +357,7 @@ data class Booking(
     val commissionAmount: Long = 0L,
     val reservationExpiresAt: Timestamp? = null,
     val paymentId: String? = null,
+    val razorpayOrderId: String? = null,
     val refundReason: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null

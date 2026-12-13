@@ -13,11 +13,15 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.StorageMetadata
+import com.google.firebase.storage.storage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
+import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -55,26 +59,48 @@ class MediaRepository(private val db: FirebaseFirestore) {
                     val encoded = compressImageFromUri(context, uri)
                         ?: throw IllegalStateException("Could not read one of the selected photos.")
 
-                    val docRef = db.collection("media").document()
-                    val payload = mapOf(
-                        "ownerId" to uid,
-                        "mimeType" to "image/jpeg",
-                        "dataUri" to encoded.dataUri,
-                        "width" to encoded.width,
-                        "height" to encoded.height,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                    docRef.set(payload).await()
-                    CloudMediaCache.put(docRef.id, encoded.bytes)
-                    uploadedKeys.add("$MEDIA_PREFIX${docRef.id}")
+                    val storageUrl = tryUploadToCloudStorage(uid, encoded.bytes)
+                    if (storageUrl != null && storageUrl.length <= 500) {
+                        uploadedKeys.add(storageUrl)
+                    } else {
+                        val docRef = db.collection("media").document()
+                        val payload = mapOf(
+                            "ownerId" to uid,
+                            "mimeType" to "image/jpeg",
+                            "dataUri" to encoded.dataUri,
+                            "width" to encoded.width,
+                            "height" to encoded.height,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                        docRef.set(payload).await()
+                        CloudMediaCache.put(docRef.id, encoded.bytes)
+                        uploadedKeys.add("$MEDIA_PREFIX${docRef.id}")
+                    }
                 }
                 Result.success(uploadedKeys)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Failed uploading media to Firestore", e)
+                Log.e(TAG, "Failed uploading media", e)
                 Result.failure(e)
             }
+        }
+    }
+
+    private suspend fun tryUploadToCloudStorage(uid: String, bytes: ByteArray): String? {
+        return withTimeoutOrNull(8_000L) {
+            runCatching {
+                val objectRef = Firebase.storage.reference
+                    .child("pg_media/$uid/${UUID.randomUUID()}.jpg")
+                val metadata = StorageMetadata.Builder()
+                    .setContentType("image/jpeg")
+                    .setCacheControl("public,max-age=86400")
+                    .build()
+                objectRef.putBytes(bytes, metadata).await()
+                objectRef.downloadUrl.await().toString()
+            }.onFailure { err ->
+                Log.d(TAG, "Cloud Storage unavailable, falling back to Firestore media doc: ${err.localizedMessage}")
+            }.getOrNull()
         }
     }
 

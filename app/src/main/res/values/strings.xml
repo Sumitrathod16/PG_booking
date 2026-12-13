@@ -9,5 +9,9 @@
     <string name="nav_dashboard">Dashboard</string>
     <string name="nav_properties">Properties</string>
     <string name="nav_earnings">Earnings</string>
-    <string name="checkout_test_notice">Test Mode Checkout — Verified server-side simulation</string>
+    <string name="checkout_test_notice">Test Mode Checkout — Deploy Firebase Cloud Functions and set payment_backend_url in strings.xml for live Razorpay checkout</string>
+    <string name="checkout_live_notice">Live Razorpay Checkout — Server-signed order &amp; HMAC-SHA256 verification</string>
+    <string name="default_notification_channel_id" translatable="false">pg_marketplace_updates</string>
+    <string name="default_notification_channel_name">PG Booking Updates</string>
+    <string name="payment_backend_url" translatable="false"></string>
 </resources>

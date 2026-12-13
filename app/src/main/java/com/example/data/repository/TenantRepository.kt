@@ -1,6 +1,8 @@
 package com.example.data.repository
 
+import android.content.Context
 import com.example.data.model.ApprovalStatus
+import com.example.notifications.PgFirebaseMessagingService
 import com.example.data.model.AuthInputValidator
 import com.example.data.model.Bed
 import com.example.data.model.BedStatus
@@ -191,6 +193,11 @@ class TenantRepository(
         }
     }
 
+    suspend fun syncFcmToken(context: Context) {
+        val uid = auth.currentUser?.uid ?: return
+        PgFirebaseMessagingService.syncCurrentFcmToken(context, db, uid)
+    }
+
     suspend fun switchActiveRole(role: UserRole): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "users/$uid"
@@ -312,7 +319,7 @@ class TenantRepository(
                     "city" to property.city.take(60),
                     "locality" to property.locality.take(80),
                     "monthlyRentStart" to property.monthlyRentStart,
-                    "coverImageKey" to (property.imageKeys.firstOrNull() ?: "img_room_single").take(300),
+                    "coverImageKey" to (property.imageKeys.firstOrNull() ?: "img_room_single").take(500),
                     "createdAt" to FieldValue.serverTimestamp()
                 )
                 favRef.set(payload).await()

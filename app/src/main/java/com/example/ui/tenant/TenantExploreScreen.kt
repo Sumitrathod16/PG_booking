@@ -75,6 +75,7 @@ import com.example.data.model.GenderType
 import com.example.data.model.PgCatalog
 import com.example.data.model.PgFormatters
 import com.example.data.model.Property
+import com.example.data.model.PropertyType
 import com.example.ui.shared.PgCard
 import com.example.ui.shared.PgEmptyState
 import com.example.ui.shared.PgErrorBanner
@@ -118,6 +119,7 @@ fun TenantExploreScreen(
     }
     val activeFilterCount = remember(filter) {
         var count = 0
+        if (filter.propertyTypeFilter != null) count++
         if (filter.genderFilter != null) count++
         if (filter.maxBudget < 35000L) count++
         if (filter.instantOnly) count++
@@ -170,7 +172,7 @@ fun TenantExploreScreen(
                             }
                         }
                         Text(
-                            text = "Verified PG accommodations in ${filter.selectedCity}",
+                            text = "Verified ${filter.propertyTypeFilter?.label?.lowercase() ?: "stays"} in ${filter.selectedCity}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -319,6 +321,39 @@ fun TenantExploreScreen(
                                 selectedBorderColor = MaterialTheme.colorScheme.primary
                             ),
                             modifier = Modifier.testTag("city_chip_$city")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Stay Type Chips (PG / Private Rooms / Hotel Rooms)
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val stayTypes: List<Pair<PropertyType?, String>> =
+                        listOf(null to "All Stays") + PropertyType.entries.map { it to it.label }
+                    items(stayTypes) { (type, label) ->
+                        val isSelected = filter.propertyTypeFilter == type
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onUpdateFilter { it.copy(propertyTypeFilter = type) } },
+                            label = { Text(label) },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                                selectedBorderColor = MaterialTheme.colorScheme.secondary
+                            ),
+                            modifier = Modifier.testTag("stay_type_chip_${type?.name ?: "ALL"}")
                         )
                     }
                 }
@@ -530,6 +565,22 @@ private fun FilterContent(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Stay Type", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(null to "Any").plus(PropertyType.entries.map { it to it.label }).forEach { (type, label) ->
+                    FilterChip(
+                        selected = filter.propertyTypeFilter == type,
+                        onClick = { onUpdateFilter { it.copy(propertyTypeFilter = type) } },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Gender Category", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -671,6 +722,7 @@ private fun ComparePropertiesSheet(
                         HorizontalDivider()
                         CompareLine("Monthly Rent", "${PgFormatters.formatInr(prop.monthlyRentStart)}/mo")
                         CompareLine("Deposit", PgFormatters.formatInr(prop.securityDeposit))
+                        CompareLine("Stay Type", prop.propertyTypeEnum.label)
                         CompareLine("Category", prop.genderEnum.label)
                         CompareLine("Instant Book", if (prop.instantBookingEnabled) "Yes" else "Approval")
                         CompareLine("Open Beds", "${prop.availableBeds} / ${prop.totalBeds}")
@@ -908,20 +960,41 @@ fun PropertyDiscoveryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val availColor = if (property.availableBeds > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
-                val availBg = if (property.availableBeds > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer
-
-                Surface(
-                    color = availBg,
-                    shape = RoundedCornerShape(8.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = if (property.availableBeds > 0) "${property.availableBeds} beds available" else "Filling fast",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = availColor,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    val availColor = if (property.availableBeds > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
+                    val availBg = if (property.availableBeds > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer
+
+                    Surface(
+                        color = availBg,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = if (property.availableBeds > 0) "${property.availableBeds} beds available" else "Filling fast",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = availColor,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = property.propertyTypeEnum.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
                 }
 
                 FilterChip(

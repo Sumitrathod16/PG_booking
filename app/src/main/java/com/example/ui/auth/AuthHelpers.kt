@@ -2,6 +2,7 @@ package com.example.ui.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,13 +38,19 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseException
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
 fun attemptAutoSignIn(
     context: Context,
@@ -221,3 +228,89 @@ fun signOut(
         }
     }
 }
+
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+fun startPhoneOtpVerification(
+    context: Context,
+    phoneNumberE164: String,
+    scope: CoroutineScope,
+    resendToken: PhoneAuthProvider.ForceResendingToken? = null,
+    onCodeSent: (verificationId: String, token: PhoneAuthProvider.ForceResendingToken) -> Unit,
+    onAutoVerified: () -> Unit,
+    onError: (String) -> Unit
+) {
+    val activity = context.findActivity()
+    if (activity == null) {
+        onError("Activity context unavailable for SMS verification.")
+        return
+    }
+    val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+        override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+            scope.launch {
+                try {
+                    Firebase.auth.signInWithCredential(credential).await()
+                    onAutoVerified()
+                } catch (e: Exception) {
+                    onError(e.localizedMessage ?: "Automatic phone sign-in failed.")
+                }
+            }
+        }
+
+        override fun onVerificationFailed(e: FirebaseException) {
+            val friendly = when {
+                e is FirebaseAuthException && e.errorCode == "ERROR_OPERATION_NOT_ALLOWED" ->
+                    "Phone SMS sign-in is not yet enabled in Firebase Console. Continue with Google Sign-In below."
+                e.localizedMessage?.contains("BILLING_NOT_ENABLED", ignoreCase = true) == true ->
+                    "SMS OTP requires Firebase Phone Auth / Blaze quota in Firebase Console. Continue with Google Sign-In below."
+                else -> e.localizedMessage ?: "Unable to send SMS OTP."
+            }
+            onError(friendly)
+        }
+
+        override fun onCodeSent(
+            verificationId: String,
+            token: PhoneAuthProvider.ForceResendingToken
+        ) {
+            onCodeSent(verificationId, token)
+        }
+    }
+
+    val builder = PhoneAuthOptions.newBuilder(Firebase.auth)
+        .setPhoneNumber(phoneNumberE164)
+        .setTimeout(60L, TimeUnit.SECONDS)
+        .setActivity(activity)
+        .setCallbacks(callbacks)
+    if (resendToken != null) {
+        builder.setForceResendingToken(resendToken)
+    }
+    PhoneAuthProvider.verifyPhoneNumber(builder.build())
+}
+
+fun verifyPhoneOtpCode(
+    verificationId: String,
+    smsCode: String,
+    scope: CoroutineScope,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit
+) {
+    val trimmed = smsCode.trim()
+    if (trimmed.length != 6) {
+        onError("Enter the 6-digit SMS OTP code.")
+        return
+    }
+    scope.launch {
+        try {
+            val credential = PhoneAuthProvider.getCredential(verificationId, trimmed)
+            Firebase.auth.signInWithCredential(credential).await()
+            onSuccess()
+        } catch (e: Exception) {
+            onError(e.localizedMessage ?: "Invalid or expired OTP code.")
+        }
+    }
+}
+
