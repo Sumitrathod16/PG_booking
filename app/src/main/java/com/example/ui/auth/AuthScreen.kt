@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -63,7 +62,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,17 +80,18 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.AuthInputValidator
+import com.example.data.model.AuthMethod
 import com.example.data.model.AuthPortalType
 import com.example.data.model.AuthStep
 import com.example.data.model.AuthTab
 import com.example.data.model.PgCatalog
 import com.example.data.model.SignUpDraft
 import com.example.data.model.UserRole
+import com.example.data.repository.PhoneEmailClient
 import com.example.ui.shared.PgCard
 import com.example.ui.shared.PgErrorBanner
 import com.example.ui.shared.StatusPill
 import com.example.ui.theme.AppThemeMode
-import com.google.firebase.auth.PhoneAuthProvider
 
 @Composable
 fun AuthScreen(
@@ -105,6 +104,7 @@ fun AuthScreen(
 ) {
     var portal by rememberSaveable { mutableStateOf(AuthPortalType.USER) }
     var authTab by rememberSaveable { mutableStateOf(AuthTab.LOGIN) }
+    var authMethod by rememberSaveable { mutableStateOf(AuthMethod.MOBILE) }
     var authStep by rememberSaveable { mutableStateOf(AuthStep.IDENTIFY) }
 
     var loginEmail by rememberSaveable { mutableStateOf("") }
@@ -118,8 +118,16 @@ fun AuthScreen(
     var city by rememberSaveable { mutableStateOf("") }
     var businessName by rememberSaveable { mutableStateOf("") }
     var upiId by rememberSaveable { mutableStateOf("") }
+    var verifiedPhone by rememberSaveable { mutableStateOf<String?>(null) }
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val context = LocalContext.current
+    val phoneEmailClientId = remember(context) { PhoneEmailClient.getClientId(context) }
+    val isPhoneEmailReady = remember(phoneEmailClientId) {
+        PhoneEmailClient.isValidClientId(phoneEmailClientId)
+    }
+    var pendingMobileDialogPhone by remember { mutableStateOf<String?>(null) }
 
     if (authStep == AuthStep.VERIFY) {
         BackHandler {
@@ -130,6 +138,7 @@ fun AuthScreen(
 
     val activeEmail = when {
         portal == AuthPortalType.ADMIN -> adminEmail.trim()
+        authMethod == AuthMethod.MOBILE -> ""
         authTab == AuthTab.SIGN_UP -> signUpEmail.trim()
         else -> loginEmail.trim()
     }
@@ -140,27 +149,37 @@ fun AuthScreen(
         else -> loginPhone.trim().takeIf { it.isNotEmpty() }
     }?.let { raw -> AuthInputValidator.normalizeE164Phone(raw) ?: raw }
 
+    val effectivePhone = when {
+        portal == AuthPortalType.ADMIN -> null
+        authMethod == AuthMethod.MOBILE -> verifiedPhone ?: activePhoneDisplay
+        authTab == AuthTab.SIGN_UP -> activePhoneDisplay
+        else -> null
+    }
+
     val activeDraft: SignUpDraft? = when {
         portal == AuthPortalType.ADMIN -> SignUpDraft(
             displayName = "",
             email = adminEmail.trim().takeIf { it.isNotEmpty() },
-            isSignUp = false
+            isSignUp = false,
+            authMethod = AuthMethod.EMAIL
         )
         authTab == AuthTab.SIGN_UP -> SignUpDraft(
             displayName = fullName,
-            email = signUpEmail,
+            email = if (authMethod == AuthMethod.EMAIL) signUpEmail else null,
             role = selectedRole,
-            phone = activePhoneDisplay,
+            phone = effectivePhone,
             city = city,
             businessName = if (selectedRole == UserRole.OWNER) businessName else null,
             upiId = if (selectedRole == UserRole.OWNER) upiId else null,
-            isSignUp = true
+            isSignUp = true,
+            authMethod = authMethod
         )
         else -> SignUpDraft(
             displayName = "",
-            email = loginEmail.trim().takeIf { it.isNotEmpty() },
-            phone = activePhoneDisplay,
-            isSignUp = false
+            email = if (authMethod == AuthMethod.EMAIL) loginEmail.trim().takeIf { it.isNotEmpty() } else null,
+            phone = effectivePhone,
+            isSignUp = false,
+            authMethod = authMethod
         )
     }
 
@@ -361,6 +380,11 @@ fun AuthScreen(
 
                         if (authTab == AuthTab.LOGIN) {
                             UserIdentifyLoginCard(
+                                authMethod = authMethod,
+                                onAuthMethodChange = {
+                                    authMethod = it
+                                    errorMessage = null
+                                },
                                 email = loginEmail,
                                 onEmailChange = {
                                     loginEmail = it.take(160)
@@ -369,20 +393,28 @@ fun AuthScreen(
                                 phone = loginPhone,
                                 onPhoneChange = {
                                     loginPhone = it.take(20)
+                                    verifiedPhone = null
                                     errorMessage = null
                                 },
-                                onContinueWithEmail = {
+                                onContinueWithMethod = {
                                     val draft = SignUpDraft(
-                                        email = loginEmail,
-                                        phone = loginPhone,
-                                        isSignUp = false
+                                        email = if (authMethod == AuthMethod.EMAIL) loginEmail else null,
+                                        phone = if (authMethod == AuthMethod.MOBILE) loginPhone else null,
+                                        isSignUp = false,
+                                        authMethod = authMethod
                                     )
                                     val err = draft.validationError()
                                     if (err != null) {
                                         errorMessage = err
                                     } else {
                                         errorMessage = null
-                                        authStep = AuthStep.VERIFY
+                                        if (authMethod == AuthMethod.MOBILE && isPhoneEmailReady && verifiedPhone == null) {
+                                            pendingMobileDialogPhone = draft.trimmedPhone?.let {
+                                                AuthInputValidator.normalizeE164Phone(it) ?: it
+                                            }
+                                        } else {
+                                            authStep = AuthStep.VERIFY
+                                        }
                                     }
                                 },
                                 onSwitchToSignUp = {
@@ -396,7 +428,10 @@ fun AuthScreen(
                                     errorMessage = null
                                 },
                                 onBeforeGoogleAuth = {
-                                    val draft = activeDraft?.takeIf { AuthInputValidator.isValidEmail(it.trimmedEmail.orEmpty()) }
+                                    val draft = activeDraft?.takeIf {
+                                        AuthInputValidator.isValidEmail(it.trimmedEmail.orEmpty()) ||
+                                            it.authMethod == AuthMethod.MOBILE
+                                    }
                                     onPrepareAuth(AuthPortalType.USER, draft)
                                 },
                                 onAuthSuccess = {
@@ -407,6 +442,11 @@ fun AuthScreen(
                             )
                         } else {
                             UserIdentifySignUpCard(
+                                authMethod = authMethod,
+                                onAuthMethodChange = {
+                                    authMethod = it
+                                    errorMessage = null
+                                },
                                 selectedRole = selectedRole,
                                 onRoleChange = {
                                     selectedRole = it
@@ -425,6 +465,7 @@ fun AuthScreen(
                                 phone = signUpPhone,
                                 onPhoneChange = {
                                     signUpPhone = it.take(20)
+                                    verifiedPhone = null
                                     errorMessage = null
                                 },
                                 city = city,
@@ -448,7 +489,13 @@ fun AuthScreen(
                                         errorMessage = err
                                     } else {
                                         errorMessage = null
-                                        authStep = AuthStep.VERIFY
+                                        if (authMethod == AuthMethod.MOBILE && isPhoneEmailReady && verifiedPhone == null) {
+                                            pendingMobileDialogPhone = draft.trimmedPhone?.let {
+                                                AuthInputValidator.normalizeE164Phone(it) ?: it
+                                            }
+                                        } else {
+                                            authStep = AuthStep.VERIFY
+                                        }
                                     }
                                 },
                                 onValidationError = { errorMessage = it },
@@ -493,13 +540,24 @@ fun AuthScreen(
                 } else {
                     VerificationStepCard(
                         portal = portal,
+                        authMethod = if (portal == AuthPortalType.ADMIN) AuthMethod.EMAIL else authMethod,
                         isSignUp = portal == AuthPortalType.USER && authTab == AuthTab.SIGN_UP,
                         email = activeEmail,
-                        phoneDisplay = activePhoneDisplay,
+                        phoneDisplay = effectivePhone,
+                        verifiedPhone = verifiedPhone,
                         roleLabel = when {
                             portal == AuthPortalType.ADMIN -> "Admin"
                             authTab == AuthTab.SIGN_UP -> selectedRole.label
                             else -> "User"
+                        },
+                        onPhoneVerified = { verifiedE164 ->
+                            verifiedPhone = verifiedE164
+                            if (authTab == AuthTab.SIGN_UP) {
+                                signUpPhone = verifiedE164
+                            } else {
+                                loginPhone = verifiedE164
+                            }
+                            errorMessage = null
                         },
                         onEditDetails = {
                             authStep = AuthStep.IDENTIFY
@@ -511,6 +569,29 @@ fun AuthScreen(
                             onAuthSuccess()
                         },
                         onGoogleError = { errorMessage = it }
+                    )
+                }
+
+                if (pendingMobileDialogPhone != null && isPhoneEmailReady) {
+                    PhoneEmailVerificationDialog(
+                        clientId = phoneEmailClientId,
+                        prefillPhone = pendingMobileDialogPhone,
+                        onVerified = { result ->
+                            pendingMobileDialogPhone = null
+                            verifiedPhone = result.e164Phone
+                            if (authTab == AuthTab.SIGN_UP) {
+                                signUpPhone = result.e164Phone
+                            } else {
+                                loginPhone = result.e164Phone
+                            }
+                            errorMessage = null
+                            authStep = AuthStep.VERIFY
+                        },
+                        onError = { msg ->
+                            pendingMobileDialogPhone = null
+                            errorMessage = msg
+                        },
+                        onDismiss = { pendingMobileDialogPhone = null }
                     )
                 }
 
@@ -527,11 +608,13 @@ fun AuthScreen(
 
 @Composable
 private fun UserIdentifyLoginCard(
+    authMethod: AuthMethod,
+    onAuthMethodChange: (AuthMethod) -> Unit,
     email: String,
     onEmailChange: (String) -> Unit,
     phone: String,
     onPhoneChange: (String) -> Unit,
-    onContinueWithEmail: () -> Unit,
+    onContinueWithMethod: () -> Unit,
     onSwitchToSignUp: () -> Unit,
     onBeforeGoogleAuth: () -> Unit,
     onAuthSuccess: () -> Unit,
@@ -560,50 +643,74 @@ private fun UserIdentifyLoginCard(
             }
 
             Text(
-                text = "Enter your email and optional mobile number first, then authenticate securely on the next step.",
+                text = "Choose how you want to log in — with your Mobile Number (SMS OTP) or Email ID.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            OutlinedTextField(
-                value = email,
-                onValueChange = onEmailChange,
-                label = { Text("Email Address *") },
-                placeholder = { Text("name@example.com") },
-                leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("login_email_input")
+            SegmentedToggle(
+                items = AuthMethod.entries,
+                selected = authMethod,
+                onSelect = onAuthMethodChange,
+                labelFor = { it.label },
+                iconFor = { if (it == AuthMethod.MOBILE) Icons.Filled.Phone else Icons.Filled.Email },
+                tagFor = { "login_method_${it.name}" }
             )
 
-            OutlinedTextField(
-                value = phone,
-                onValueChange = onPhoneChange,
-                label = { Text("Mobile Number (Optional)") },
-                placeholder = { Text("e.g., +91 9876543210") },
-                leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("login_phone_input")
-            )
+            if (authMethod == AuthMethod.MOBILE) {
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = onPhoneChange,
+                    label = { Text("Mobile Number *") },
+                    placeholder = { Text("e.g., +91 9876543210") },
+                    leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("login_phone_input")
+                )
 
-            Button(
-                onClick = onContinueWithEmail,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("email_continue_button")
-            ) {
-                Text("Continue with Email", style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                Button(
+                    onClick = onContinueWithMethod,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("mobile_continue_button")
+                ) {
+                    Icon(Icons.Filled.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Continue with Mobile Number", style = MaterialTheme.typography.labelLarge)
+                }
+            } else {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = onEmailChange,
+                    label = { Text("Email ID *") },
+                    placeholder = { Text("name@example.com") },
+                    leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("login_email_input")
+                )
+
+                Button(
+                    onClick = onContinueWithMethod,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("email_continue_button")
+                ) {
+                    Text("Continue with Email ID", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
             }
 
             OrDivider()
@@ -645,6 +752,8 @@ private fun UserIdentifyLoginCard(
 
 @Composable
 private fun UserIdentifySignUpCard(
+    authMethod: AuthMethod,
+    onAuthMethodChange: (AuthMethod) -> Unit,
     selectedRole: UserRole,
     onRoleChange: (UserRole) -> Unit,
     fullName: String,
@@ -665,16 +774,17 @@ private fun UserIdentifySignUpCard(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit
 ) {
-    val draft = remember(fullName, email, selectedRole, phone, city, businessName, upiId) {
+    val draft = remember(authMethod, fullName, email, selectedRole, phone, city, businessName, upiId) {
         SignUpDraft(
             displayName = fullName,
-            email = email,
+            email = if (authMethod == AuthMethod.EMAIL) email else null,
             role = selectedRole,
             phone = phone,
             city = city,
             businessName = if (selectedRole == UserRole.OWNER) businessName else null,
             upiId = if (selectedRole == UserRole.OWNER) upiId else null,
-            isSignUp = true
+            isSignUp = true,
+            authMethod = authMethod
         )
     }
 
@@ -701,9 +811,18 @@ private fun UserIdentifySignUpCard(
             }
 
             Text(
-                text = "Enter your email, mobile number, and profile details first, then complete verification.",
+                text = "Sign up using either your Mobile Number (SMS OTP) or Email ID.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            SegmentedToggle(
+                items = AuthMethod.entries,
+                selected = authMethod,
+                onSelect = onAuthMethodChange,
+                labelFor = { it.label },
+                iconFor = { if (it == AuthMethod.MOBILE) Icons.Filled.Phone else Icons.Filled.Email },
+                tagFor = { "signup_method_${it.name}" }
             )
 
             Text(
@@ -736,33 +855,35 @@ private fun UserIdentifySignUpCard(
                     .testTag("signup_name_input")
             )
 
-            OutlinedTextField(
-                value = email,
-                onValueChange = onEmailChange,
-                label = { Text("Email Address *") },
-                placeholder = { Text("name@example.com") },
-                leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("signup_email_input")
-            )
-
-            OutlinedTextField(
-                value = phone,
-                onValueChange = onPhoneChange,
-                label = { Text(if (selectedRole == UserRole.OWNER) "Mobile Number (Required for KYC)" else "Mobile Number (Optional)") },
-                placeholder = { Text("e.g., +91 9876543210") },
-                leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("signup_phone_input")
-            )
+            if (authMethod == AuthMethod.MOBILE) {
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = onPhoneChange,
+                    label = { Text("Mobile Number *") },
+                    placeholder = { Text("e.g., +91 9876543210") },
+                    leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("signup_phone_input")
+                )
+            } else {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = onEmailChange,
+                    label = { Text("Email ID *") },
+                    placeholder = { Text("name@example.com") },
+                    leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("signup_email_input")
+                )
+            }
 
             OutlinedTextField(
                 value = city,
@@ -801,6 +922,21 @@ private fun UserIdentifySignUpCard(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    if (authMethod == AuthMethod.EMAIL) {
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = onPhoneChange,
+                            label = { Text("Contact Phone (for Owner KYC)") },
+                            placeholder = { Text("e.g., +91 9876543210") },
+                            leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("signup_kyc_phone_input")
+                        )
+                    }
                     OutlinedTextField(
                         value = businessName,
                         onValueChange = onBusinessNameChange,
@@ -836,9 +972,15 @@ private fun UserIdentifySignUpCard(
                     .height(52.dp)
                     .testTag("signup_continue_button")
             ) {
-                Text("Verify Email & Continue", style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                if (authMethod == AuthMethod.MOBILE) {
+                    Icon(Icons.Filled.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Verify Mobile & Continue", style = MaterialTheme.typography.labelLarge)
+                } else {
+                    Text("Verify Email & Continue", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
             }
 
             OrDivider()
@@ -969,10 +1111,13 @@ private fun AdminIdentifyCard(
 @Composable
 private fun VerificationStepCard(
     portal: AuthPortalType,
+    authMethod: AuthMethod,
     isSignUp: Boolean,
     email: String,
     phoneDisplay: String?,
+    verifiedPhone: String?,
     roleLabel: String,
+    onPhoneVerified: (String) -> Unit,
     onEditDetails: () -> Unit,
     onBeforeGoogleAuth: () -> Unit,
     onGoogleSuccess: () -> Unit,
@@ -1018,7 +1163,7 @@ private fun VerificationStepCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Email,
+                            imageVector = if (authMethod == AuthMethod.MOBILE) Icons.Filled.Phone else Icons.Filled.Email,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -1026,12 +1171,23 @@ private fun VerificationStepCard(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
+                        val primaryIdentity = if (authMethod == AuthMethod.MOBILE) {
+                            phoneDisplay ?: "Mobile Number"
+                        } else {
+                            email.ifBlank { "Email ID" }
+                        }
                         Text(
-                            text = email,
+                            text = primaryIdentity,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
-                        if (phoneDisplay != null) {
+                        if (authMethod == AuthMethod.MOBILE && verifiedPhone != null) {
+                            Text(
+                                text = "SMS OTP Verified",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else if (authMethod == AuthMethod.EMAIL && phoneDisplay != null) {
                             Text(
                                 text = "Mobile: $phoneDisplay",
                                 style = MaterialTheme.typography.bodySmall,
@@ -1039,7 +1195,7 @@ private fun VerificationStepCard(
                             )
                         }
                         Text(
-                            text = "${portal.label} • $roleLabel",
+                            text = "${portal.label} • ${authMethod.label} • $roleLabel",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1056,18 +1212,19 @@ private fun VerificationStepCard(
             }
 
             val context = LocalContext.current
-            val scope = rememberCoroutineScope()
-            val normalizedPhoneE164 = remember(phoneDisplay) {
-                phoneDisplay?.let { AuthInputValidator.normalizeE164Phone(it) }
+            val phoneEmailClientId = remember(context) { PhoneEmailClient.getClientId(context) }
+            val isPhoneEmailReady = remember(phoneEmailClientId) {
+                PhoneEmailClient.isValidClientId(phoneEmailClientId)
             }
-            var otpVerificationId by remember { mutableStateOf<String?>(null) }
-            var otpResendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
-            var otpCode by remember { mutableStateOf("") }
-            var otpBusy by remember { mutableStateOf(false) }
+            var showPhoneEmailDialog by remember { mutableStateOf(false) }
 
-            if (portal == AuthPortalType.USER && normalizedPhoneE164 != null) {
+            if (portal == AuthPortalType.USER && authMethod == AuthMethod.MOBILE) {
                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                    color = if (verifiedPhone != null) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                    },
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
@@ -1076,114 +1233,89 @@ private fun VerificationStepCard(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Sms,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Phone SMS OTP Verification",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = if (verifiedPhone != null) Icons.Filled.Check else Icons.Filled.Sms,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (verifiedPhone != null) {
+                                        "Mobile Number Verified"
+                                    } else {
+                                        "SMS OTP Verification"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (verifiedPhone != null) {
+                                StatusPill(
+                                    text = "Verified",
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
                         }
-                        if (otpVerificationId == null) {
+
+                        if (verifiedPhone != null) {
                             Text(
-                                text = "Verify $normalizedPhoneE164 via 6-digit SMS code, or sign in with Google below.",
+                                text = "$verifiedPhone is verified. Tap Google below once to sign into your Firebase session securely.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else if (isPhoneEmailReady) {
+                            Text(
+                                text = "Verify your mobile number via SMS OTP, then tap Google below to enter your account.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             OutlinedButton(
-                                onClick = {
-                                    otpBusy = true
-                                    onBeforeGoogleAuth()
-                                    startPhoneOtpVerification(
-                                        context = context,
-                                        phoneNumberE164 = normalizedPhoneE164,
-                                        scope = scope,
-                                        resendToken = otpResendToken,
-                                        onCodeSent = { vid, tok ->
-                                            otpBusy = false
-                                            otpVerificationId = vid
-                                            otpResendToken = tok
-                                        },
-                                        onAutoVerified = {
-                                            otpBusy = false
-                                            onGoogleSuccess()
-                                        },
-                                        onError = { msg ->
-                                            otpBusy = false
-                                            onGoogleError(msg)
-                                        }
-                                    )
-                                },
-                                enabled = !otpBusy,
+                                onClick = { showPhoneEmailDialog = true },
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .testTag("send_otp_button")
+                                    .testTag("verify_phone_email_button")
                             ) {
-                                if (otpBusy) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Text("Send SMS OTP to $normalizedPhoneE164")
-                                }
+                                Icon(Icons.Filled.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (phoneDisplay != null) "Verify $phoneDisplay via SMS OTP" else "Verify Phone via SMS OTP"
+                                )
                             }
                         } else {
-                            OutlinedTextField(
-                                value = otpCode,
-                                onValueChange = { otpCode = it.filter(Char::isDigit).take(6) },
-                                label = { Text("6-Digit SMS OTP") },
-                                placeholder = { Text("123456") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("otp_code_input")
+                            Text(
+                                text = "SMS OTP verification is not configured yet. You can still continue with Google below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Button(
-                                onClick = {
-                                    otpBusy = true
-                                    onBeforeGoogleAuth()
-                                    verifyPhoneOtpCode(
-                                        verificationId = otpVerificationId.orEmpty(),
-                                        smsCode = otpCode,
-                                        scope = scope,
-                                        onSuccess = {
-                                            otpBusy = false
-                                            onGoogleSuccess()
-                                        },
-                                        onError = { msg ->
-                                            otpBusy = false
-                                            onGoogleError(msg)
-                                        }
-                                    )
-                                },
-                                enabled = !otpBusy && otpCode.length == 6,
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("verify_otp_button")
-                            ) {
-                                if (otpBusy) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Text("Verify OTP & Sign In")
-                                }
-                            }
                         }
                     }
                 }
-                OrDivider()
+
+                if (showPhoneEmailDialog && isPhoneEmailReady) {
+                    PhoneEmailVerificationDialog(
+                        clientId = phoneEmailClientId,
+                        prefillPhone = phoneDisplay,
+                        onVerified = { result ->
+                            showPhoneEmailDialog = false
+                            onPhoneVerified(result.e164Phone)
+                        },
+                        onError = { msg ->
+                            showPhoneEmailDialog = false
+                            onGoogleError(msg)
+                        },
+                        onDismiss = { showPhoneEmailDialog = false }
+                    )
+                }
             } else {
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
@@ -1203,7 +1335,11 @@ private fun VerificationStepCard(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Complete verification with Google Sign-In below (or enter a valid mobile number on Step 1 to verify via SMS OTP).",
+                            text = if (portal == AuthPortalType.ADMIN) {
+                                "Complete Admin verification with Google Sign-In below."
+                            } else {
+                                "Verify your Email ID securely with Google Sign-In below."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )

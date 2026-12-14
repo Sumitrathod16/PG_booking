@@ -14,4 +14,5 @@
     <string name="default_notification_channel_id" translatable="false">pg_marketplace_updates</string>
     <string name="default_notification_channel_name">Birds Updates</string>
     <string name="payment_backend_url" translatable="false"></string>
+    <string name="phone_email_client_id" translatable="false">11467559092392870048</string>
 </resources>

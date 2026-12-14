@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AuthInputValidator
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.data.repository.PhoneEmailClient
+import com.example.ui.auth.PhoneEmailVerificationDialog
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.viewmodel.UiState
 
@@ -411,9 +415,16 @@ fun ProfileScreen(
     }
 
     if (showEditDialog) {
+        val context = LocalContext.current
+        val phoneEmailClientId = remember(context) { PhoneEmailClient.getClientId(context) }
+        val isPhoneEmailReady = remember(phoneEmailClientId) {
+            PhoneEmailClient.isValidClientId(phoneEmailClientId)
+        }
         var name by remember(profile?.displayName) { mutableStateOf(profile?.displayName ?: "") }
         var phone by remember(profile?.phone) { mutableStateOf(profile?.phone ?: "") }
         var city by remember(profile?.city) { mutableStateOf(profile?.city ?: "") }
+        var phoneVerifiedNotice by remember { mutableStateOf<String?>(null) }
+        var showPhoneEmailDialog by remember { mutableStateOf(false) }
         val phoneTrimmed = phone.trim()
         val normalizedPhone = if (phoneTrimmed.isEmpty()) null else AuthInputValidator.normalizeE164Phone(phoneTrimmed)
         val isPhoneValid = phoneTrimmed.isEmpty() || normalizedPhone != null
@@ -433,18 +444,37 @@ fun ProfileScreen(
                     )
                     OutlinedTextField(
                         value = phone,
-                        onValueChange = { phone = it.take(20) },
+                        onValueChange = {
+                            phone = it.take(20)
+                            phoneVerifiedNotice = null
+                        },
                         label = { Text("Phone Number") },
                         placeholder = { Text("e.g., +91 9876543210") },
                         isError = !isPhoneValid,
-                        supportingText = if (!isPhoneValid) {
-                            { Text("Enter a valid 10-digit mobile number or E.164 format") }
-                        } else null,
+                        supportingText = when {
+                            !isPhoneValid -> ({ Text("Enter a valid 10-digit mobile number or E.164 format") })
+                            phoneVerifiedNotice != null -> ({ Text(phoneVerifiedNotice!!) })
+                            else -> null
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
                     )
+                    if (isPhoneEmailReady) {
+                        OutlinedButton(
+                            onClick = { showPhoneEmailDialog = true },
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("profile_verify_phone_email_button")
+                        ) {
+                            Icon(Icons.Filled.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Verify Mobile via SMS OTP")
+                        }
+                    }
                     OutlinedTextField(
                         value = city,
                         onValueChange = { city = it.take(60) },
@@ -471,6 +501,23 @@ fun ProfileScreen(
                 TextButton(onClick = { showEditDialog = false }) { Text("Cancel") }
             }
         )
+
+        if (showPhoneEmailDialog && isPhoneEmailReady) {
+            PhoneEmailVerificationDialog(
+                clientId = phoneEmailClientId,
+                prefillPhone = normalizedPhone ?: phoneTrimmed.takeIf { it.isNotEmpty() },
+                onVerified = { result ->
+                    phone = result.e164Phone
+                    phoneVerifiedNotice = "Verified via SMS OTP"
+                    showPhoneEmailDialog = false
+                },
+                onError = { msg ->
+                    phoneVerifiedNotice = msg
+                    showPhoneEmailDialog = false
+                },
+                onDismiss = { showPhoneEmailDialog = false }
+            )
+        }
     }
 
     if (showSupportDialog) {

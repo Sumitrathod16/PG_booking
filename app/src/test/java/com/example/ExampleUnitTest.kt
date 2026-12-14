@@ -1,10 +1,11 @@
 package com.example
 
+import com.example.data.model.AuthInputValidator
+import com.example.data.model.AuthMethod
 import com.example.data.model.Bed
 import com.example.data.model.BedStatus
 import com.example.data.model.BookingStatus
 import com.example.data.model.PgFormatters
-import com.example.data.model.AuthInputValidator
 import com.example.data.model.Property
 import com.example.data.model.PropertyType
 import com.example.data.model.SignUpDraft
@@ -12,6 +13,8 @@ import com.example.data.model.UserRole
 import com.example.data.model.VisitStatus
 import com.example.data.model.safeEnum
 import com.example.data.repository.MediaRepository
+import com.example.data.repository.PhoneEmailClient
+import com.example.data.repository.VerificationCallbackPayload
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.ThemeSchedule
 import com.example.ui.viewmodel.ExploreFilter
@@ -208,5 +211,79 @@ class ExampleUnitTest {
         assertEquals(PropertyType.HOTEL, Property(propertyType = "HOTEL").propertyTypeEnum)
         assertEquals(PropertyType.ROOMS, Property(propertyType = "ROOMS").propertyTypeEnum)
         assertEquals(PropertyType.PG, Property(propertyType = "UNKNOWN").propertyTypeEnum)
+    }
+
+    @Test
+    fun phoneEmailClient_validatesUrlsAndParsesPayload() {
+        assertTrue(PhoneEmailClient.isValidClientId("1234567890abcdef"))
+        assertFalse(PhoneEmailClient.isValidClientId(""))
+        assertFalse(PhoneEmailClient.isValidClientId("bad id!"))
+
+        assertTrue(PhoneEmailClient.isTrustedUserJsonUrl("https://user.phone.email/user_abc123.json"))
+        assertFalse(PhoneEmailClient.isTrustedUserJsonUrl("http://user.phone.email/user_abc123.json"))
+        assertFalse(PhoneEmailClient.isTrustedUserJsonUrl("https://evil.example.com/user_abc123.json"))
+        assertFalse(PhoneEmailClient.isTrustedUserJsonUrl("https://user.phone.email/"))
+
+        val parsed = PhoneEmailClient.parseVerifiedUserJson(
+            """{"user_country_code":"+91","user_phone_number":"9876543210","user_first_name":"Aarav"}"""
+        ).getOrThrow()
+        assertEquals("+919876543210", parsed.e164Phone)
+        assertEquals("Aarav", parsed.firstName)
+
+        val getUserParsed = PhoneEmailClient.parseVerifiedUserJson(
+            """{"status":200,"country_code":"+91","phone_no":"9123456789"}"""
+        ).getOrThrow()
+        assertEquals("+919123456789", getUserParsed.e164Phone)
+
+        assertTrue(
+            PhoneEmailClient.parseVerifiedUserJson(
+                """{"status":401,"message":"Invalid token"}"""
+            ).isFailure
+        )
+
+        assertEquals(
+            VerificationCallbackPayload.UserJsonUrl("https://user.phone.email/user_xyz.json"),
+            PhoneEmailClient.extractVerificationPayload(
+                """{"user_json_url":"https://user.phone.email/user_xyz.json"}"""
+            )
+        )
+        assertEquals(
+            VerificationCallbackPayload.AccessToken("tok_1234567890"),
+            PhoneEmailClient.extractVerificationPayload(
+                "https://auth.phone.email/birds-verified?access_token=tok_1234567890"
+            )
+        )
+        assertEquals(
+            VerificationCallbackPayload.AccessToken("ph_tok_987654321"),
+            PhoneEmailClient.extractVerificationPayload(
+                "https://auth.phone.email/birds-verified#phtoken=ph_tok_987654321"
+            )
+        )
+    }
+
+    @Test
+    fun signUpDraft_supportsMobileOnlyLoginAndSignUp() {
+        val validMobileLogin = SignUpDraft(
+            phone = "9876543210",
+            isSignUp = false,
+            authMethod = AuthMethod.MOBILE
+        )
+        assertNull(validMobileLogin.validationError())
+
+        val validMobileSignUp = SignUpDraft(
+            displayName = "Riya Patel",
+            phone = "+919876543210",
+            role = UserRole.TENANT,
+            isSignUp = true,
+            authMethod = AuthMethod.MOBILE
+        )
+        assertNull(validMobileSignUp.validationError())
+
+        val invalidMobileLogin = SignUpDraft(
+            phone = "123",
+            isSignUp = false,
+            authMethod = AuthMethod.MOBILE
+        )
+        assertTrue(invalidMobileLogin.validationError() != null)
     }
 }

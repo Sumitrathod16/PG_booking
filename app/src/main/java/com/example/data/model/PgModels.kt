@@ -31,6 +31,11 @@ enum class AuthStep {
     VERIFY
 }
 
+enum class AuthMethod(val label: String) {
+    MOBILE("Mobile Number"),
+    EMAIL("Email ID")
+}
+
 object AuthInputValidator {
     private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
     private val E164_REGEX = Regex("^\\+[1-9][0-9]{7,14}$")
@@ -63,7 +68,8 @@ data class SignUpDraft(
     val city: String? = null,
     val businessName: String? = null,
     val upiId: String? = null,
-    val isSignUp: Boolean = true
+    val isSignUp: Boolean = true,
+    val authMethod: AuthMethod = AuthMethod.EMAIL
 ) {
     val trimmedName: String get() = displayName.trim().take(80)
     val trimmedEmail: String? get() = email?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
@@ -73,15 +79,26 @@ data class SignUpDraft(
     val trimmedUpiId: String? get() = upiId?.trim()?.takeIf { it.isNotEmpty() }?.take(80)
 
     fun validationError(): String? {
-        val e = trimmedEmail
-        if (e == null || !AuthInputValidator.isValidEmail(e)) {
-            return "Please enter a valid email address."
+        if (authMethod == AuthMethod.MOBILE) {
+            val rawPhone = trimmedPhone
+            if (rawPhone == null || AuthInputValidator.normalizeE164Phone(rawPhone) == null) {
+                return "Enter a valid 10-digit mobile number or E.164 format (e.g., +91 9876543210)."
+            }
+            val e = trimmedEmail
+            if (e != null && !AuthInputValidator.isValidEmail(e)) {
+                return "Please enter a valid email address."
+            }
+        } else {
+            val e = trimmedEmail
+            if (e == null || !AuthInputValidator.isValidEmail(e)) {
+                return "Please enter a valid email address."
+            }
+            val rawPhone = trimmedPhone
+            if (rawPhone != null && AuthInputValidator.normalizeE164Phone(rawPhone) == null) {
+                return "Enter a valid 10-digit mobile number or E.164 format (e.g., +91 9876543210)."
+            }
         }
         if (isSignUp && trimmedName.isEmpty()) return "Please enter your full name."
-        val rawPhone = trimmedPhone
-        if (rawPhone != null && AuthInputValidator.normalizeE164Phone(rawPhone) == null) {
-            return "Enter a valid 10-digit mobile number or E.164 format (e.g., +91 9876543210)."
-        }
         if (isSignUp && role == UserRole.OWNER) {
             val hasAnyKyc = trimmedBusinessName != null || trimmedUpiId != null
             if (hasAnyKyc) {
