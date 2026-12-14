@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "PG Booking"
+rootProject.name = "Birds"
 
 include(":app")

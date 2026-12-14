@@ -61,7 +61,7 @@ object PaymentBackendClient {
                 amountPaise = json.optLong("amountPaise"),
                 currency = json.optString("currency", "INR"),
                 keyId = keyId,
-                propertyName = json.optString("propertyName", "PG Booking"),
+                propertyName = json.optString("propertyName", "Birds"),
                 description = json.optString("description", "Bed Reservation")
             )
         }

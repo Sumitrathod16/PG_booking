@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">PG Booking</string>
+    <string name="app_name">Birds</string>
     <string name="tagline">Paying guest stays, verified &amp; effortless</string>
     <string name="sign_in_google">Sign in with Google</string>
     <string name="nav_explore">Explore</string>
@@ -12,6 +12,6 @@
     <string name="checkout_test_notice">Test Mode Checkout — Deploy Firebase Cloud Functions and set payment_backend_url in strings.xml for live Razorpay checkout</string>
     <string name="checkout_live_notice">Live Razorpay Checkout — Server-signed order &amp; HMAC-SHA256 verification</string>
     <string name="default_notification_channel_id" translatable="false">pg_marketplace_updates</string>
-    <string name="default_notification_channel_name">PG Booking Updates</string>
+    <string name="default_notification_channel_name">Birds Updates</string>
     <string name="payment_backend_url" translatable="false"></string>
 </resources>

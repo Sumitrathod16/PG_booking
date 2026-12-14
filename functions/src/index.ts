@@ -322,7 +322,7 @@ export const createRazorpayOrder = onRequest(
         amountPaise: orderJson.amount || amountPaise,
         currency: orderJson.currency || "INR",
         keyId,
-        propertyName: String(booking.propertyName || "PG Booking"),
+        propertyName: String(booking.propertyName || "Birds"),
         description: `Room ${booking.roomNumber} • Bed ${booking.bedCode}`,
       });
     } catch (err) {
@@ -791,7 +791,7 @@ export const sendPushOnNotification = onDocumentCreated(
       await getMessaging().send({
         token: fcmToken,
         notification: {
-          title: String(data.title || "PG Booking Update"),
+          title: String(data.title || "Birds Update"),
           body: String(data.message || "You have a new update."),
         },
         data: {

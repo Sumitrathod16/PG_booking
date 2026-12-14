@@ -399,7 +399,7 @@ fun ProfileScreen(
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "PG Booking v1.0",
+                        text = "Birds v1.0",
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,

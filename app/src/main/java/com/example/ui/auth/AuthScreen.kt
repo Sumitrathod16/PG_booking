@@ -196,7 +196,7 @@ fun AuthScreen(
                     val placeholderPainter = ColorPainter(MaterialTheme.colorScheme.surfaceVariant)
                     AsyncImage(
                         model = R.drawable.img_hero_banner,
-                        contentDescription = "PG Booking sunlit coliving lounge",
+                        contentDescription = "Birds sunlit coliving lounge",
                         contentScale = ContentScale.Crop,
                         placeholder = placeholderPainter,
                         error = placeholderPainter,
@@ -213,23 +213,22 @@ fun AuthScreen(
                         .padding(top = 2.dp)
                 ) {
                     Surface(
-                        color = MaterialTheme.colorScheme.primary,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(44.dp)
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shadowElevation = 1.dp,
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Apartment,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(id = R.drawable.img_app_icon_fg),
+                            contentDescription = "Birds brand logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "PG BOOKING",
+                            text = "BIRDS",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
@@ -634,7 +633,7 @@ private fun UserIdentifyLoginCard(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
                 ) {
                     Text(
-                        text = "New to PG Booking? Tap Sign Up to create your account",
+                        text = "New to Birds? Tap Sign Up to create your account",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )

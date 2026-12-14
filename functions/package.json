@@ -1,7 +1,7 @@
 {
   "name": "pg-booking-functions",
   "version": "1.0.0",
-  "description": "Firebase Cloud Functions backend for PG Booking marketplace (Razorpay orders/webhooks, reservation expiry, FCM push, refunds & payouts)",
+  "description": "Firebase Cloud Functions backend for Birds marketplace (Razorpay orders/webhooks, reservation expiry, FCM push, refunds & payouts)",
   "scripts": {
     "build": "tsc",
     "serve": "npm run build && firebase emulators:start --only functions,firestore",
